@@ -1,0 +1,209 @@
+package com.neilturner.aerialviews.myrpi.settings
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
+
+private class FakeStore(
+    initial: Map<String, Any> = emptyMap(),
+) : SettingsStore {
+    val all = initial.toMutableMap()
+    var commits = 0
+
+    // Like the real store: only what the allow-list names is handed out.
+    override fun read(): Map<String, Any> = all.filterKeys { it in SettingsAllowList.byKey }
+
+    override fun commit(values: Map<String, Any>): Boolean {
+        commits++
+        all.putAll(values)
+        return true
+    }
+}
+
+@DisplayName("Settings over ADB")
+internal class SettingsServiceTest {
+    private val untouched = mapOf<String, Any>("amazon_videos_enabled" to true, "apple_videos_count" to "20")
+
+    private fun rejected(
+        text: String,
+        store: FakeStore = FakeStore(untouched),
+    ): List<String> {
+        val before = store.all.toMap()
+        val result = SettingsService(store).write(text)
+        assertTrue(result is WriteResult.Rejected, "expected a rejection for: $text")
+        assertEquals(before, store.all, "nothing may change")
+        assertEquals(0, store.commits)
+        return (result as WriteResult.Rejected).errors
+    }
+
+    @Test
+    fun `reads the export format`() {
+        val store =
+            FakeStore(
+                mapOf(
+                    "amazon_videos_enabled" to true,
+                    "amazon_videos_scene_type" to setOf("SEA", "NATURE"),
+                    "amazon_videos_quality" to "VIDEO_1080_SDR",
+                    "pi_photos_url" to "https://photos.example.org/feed:8080/launcher.json",
+                ),
+            )
+        val text = SettingsService(store).read()
+        assertTrue("bool_amazon_videos_enabled=true" in text)
+        assertTrue("stringset_amazon_videos_scene_type=NATURE|||SEA" in text)
+        assertTrue("string_amazon_videos_quality=VIDEO_1080_SDR" in text)
+        // Escaped as Properties.store does, so upstream's importer reads it back.
+        assertTrue("string_pi_photos_url=https\\://photos.example.org/feed\\:8080/launcher.json" in text)
+    }
+
+    @Test
+    fun `settings outside the list are never returned`() {
+        val store =
+            FakeStore(
+                mapOf(
+                    "samba_password" to "hunter2",
+                    "immich_api_key" to "token-123",
+                    "webdav_hostname" to "10.0.0.5",
+                    "custom_feed_url" to "http://192.0.2.1/feed",
+                    "amazon_videos_enabled" to false,
+                ),
+            )
+        val text = SettingsService(store).read()
+        assertEquals("bool_amazon_videos_enabled=false\n", text)
+        for (secret in listOf("hunter2", "token-123", "10.0.0.5", "192.0.2.1", "password")) {
+            assertFalse(secret in text)
+        }
+    }
+
+    @Test
+    fun `values stored with another type are not returned`() {
+        val store = FakeStore(mapOf("apple_videos_enabled" to "yes", "apple_videos_count" to 5))
+        assertEquals("\n", SettingsService(store).read())
+    }
+
+    @Test
+    fun `the list holds no secrets`() {
+        val bad = Regex("password|token|api_key|hostname|username|share|domain", RegexOption.IGNORE_CASE)
+        assertTrue(SettingsAllowList.settings.none { bad.containsMatchIn(it.key) })
+        assertTrue(SettingsAllowList.settings.none { it.key.startsWith("samba") || it.key.startsWith("immich") })
+    }
+
+    @Test
+    fun `saves a valid file in one commit`() {
+        val store = FakeStore()
+        val text =
+            """
+            # comment
+            bool_amazon_videos_enabled=false
+            stringset_apple_videos_scene_type=NATURE|||SEA
+            string_apple_videos_quality=VIDEO_4K_SDR
+            string_apple_videos_count=20
+            bool_pi_photos_enabled=true
+            string_pi_photos_url=https\://photos.example.org/launcher.json
+            bool_description_view_enabled=true
+            string_slot_top_right1=CLOCK
+            stringset_comm2_videos_scene_type=
+            """.trimIndent()
+        assertEquals(WriteResult.Saved(9), SettingsService(store).write(text))
+        assertEquals(1, store.commits)
+        assertEquals(false, store.all["amazon_videos_enabled"])
+        assertEquals(setOf("NATURE", "SEA"), store.all["apple_videos_scene_type"])
+        assertEquals("https://photos.example.org/launcher.json", store.all["pi_photos_url"])
+        assertEquals(emptySet<String>(), store.all["comm2_videos_scene_type"])
+    }
+
+    @Test
+    fun `what is read can be written back`() {
+        val source =
+            FakeStore(
+                mapOf(
+                    "pi_photos_url" to "http://photos.example.org:8080/a b".replace(" ", "%20"),
+                    "apple_videos_scene_type" to setOf("CITY", "SEA"),
+                ),
+            )
+        val text = SettingsService(source).read()
+        val target = FakeStore()
+        assertTrue(SettingsService(target).write(text) is WriteResult.Saved)
+        assertEquals(source.all, target.all)
+    }
+
+    @Test
+    fun `an unknown key changes nothing and is named`() {
+        val errors = rejected("bool_amazon_videos_enabled=false\nstring_samba_password=x\n")
+        assertEquals(listOf("string_samba_password: unknown setting"), errors)
+    }
+
+    @Test
+    fun `a key without the right type prefix is rejected`() {
+        assertTrue(rejected("string_amazon_videos_enabled=true").single().startsWith("string_amazon_videos_enabled"))
+        assertTrue(rejected("amazon_videos_enabled=true").single().startsWith("amazon_videos_enabled"))
+    }
+
+    @Test
+    fun `a wrong boolean changes nothing`() {
+        val errors = rejected("bool_amazon_videos_enabled=yes\nstring_apple_videos_count=5")
+        assertEquals(1, errors.size)
+        assertTrue(errors.single().startsWith("bool_amazon_videos_enabled:"))
+    }
+
+    @Test
+    fun `a quality outside the enum is rejected`() {
+        assertTrue(rejected("string_apple_videos_quality=VIDEO_8K").single().startsWith("string_apple_videos_quality:"))
+        // Amazon has no HDR.
+        assertTrue(rejected("string_amazon_videos_quality=VIDEO_4K_HDR").isNotEmpty())
+    }
+
+    @Test
+    fun `a scene outside the enum is rejected`() {
+        assertTrue(rejected("stringset_apple_videos_scene_type=NATURE|||VOLCANO").single().contains("VOLCANO"))
+        assertTrue(rejected("stringset_comm2_videos_scene_type=CITY").isNotEmpty())
+    }
+
+    @Test
+    fun `a count that is not a number is rejected`() {
+        assertTrue(rejected("string_apple_videos_count=many").single().startsWith("string_apple_videos_count:"))
+        assertTrue(rejected("string_apple_videos_count=-5").isNotEmpty())
+        assertTrue(rejected("string_apple_videos_count=").isNotEmpty())
+    }
+
+    @Test
+    fun `a malformed url is rejected`() {
+        for (url in listOf("not a url", "ftp\\://host/x", "http\\://", "photos.example.org/launcher.json")) {
+            assertTrue(rejected("string_pi_photos_url=$url").single().startsWith("string_pi_photos_url:"), url)
+        }
+    }
+
+    @Test
+    fun `an empty url clears the feed`() {
+        val store = FakeStore()
+        assertTrue(SettingsService(store).write("string_pi_photos_url=").let { it is WriteResult.Saved })
+        assertEquals("", store.all["pi_photos_url"])
+    }
+
+    @Test
+    fun `every bad entry is named`() {
+        val errors = rejected("bool_pi_photos_enabled=1\nstring_slot_top_left1=MIDDLE\nbool_nope=true")
+        assertEquals(3, errors.size)
+    }
+
+    @Test
+    fun `check validates without saving`() {
+        val store = FakeStore()
+        assertEquals(WriteResult.Saved(1), SettingsService(store).check("bool_description_view_enabled=false"))
+        assertTrue(SettingsService(store).check("bool_description_view_enabled=maybe") is WriteResult.Rejected)
+        assertEquals(0, store.commits)
+        assertTrue(store.all.isEmpty())
+    }
+
+    @Test
+    fun `a failed commit is reported`() {
+        val store =
+            object : SettingsStore {
+                override fun read() = emptyMap<String, Any>()
+
+                override fun commit(values: Map<String, Any>) = false
+            }
+        assertTrue(SettingsService(store).write("bool_description_view_enabled=false") is WriteResult.Rejected)
+    }
+}
