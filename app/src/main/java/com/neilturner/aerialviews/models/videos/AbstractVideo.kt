@@ -32,6 +32,7 @@ abstract class AbstractVideo {
     @SerialName("pointsOfInterest")
     val pointsOfInterest: Map<Int, String> = emptyMap()
 
+    val title: String = ""
     val timeOfDay: String = ""
     val scene: String = ""
 

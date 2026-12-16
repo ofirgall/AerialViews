@@ -1,0 +1,621 @@
+{
+ "version": 1,
+ "generated": "2026-12-16T22:28:12Z",
+ "photos": [
+  {
+   "id": "bing-b1950ec2788d",
+   "url": "http://pi.example:8098/photos/bing-b1950ec2788d.jpg",
+   "source": "bing",
+   "subjects": [
+    "coast"
+   ],
+   "title": "Georgia Aquarium in Atlanta",
+   "credit": "\u00a9 novikat/Getty Images",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "bing-fa9c5018570e",
+   "url": "http://pi.example:8098/photos/bing-fa9c5018570e.jpg",
+   "source": "bing",
+   "subjects": [
+    "coast",
+    "forest"
+   ],
+   "title": "A kelp forest off Anacapa Island, Channel Islands National Park, California",
+   "credit": "\u00a9 Ian Shive/Tandem Stills + Motion",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "bing-39aa7753bcdd",
+   "url": "http://pi.example:8098/photos/bing-39aa7753bcdd.jpg",
+   "source": "bing",
+   "subjects": [
+    "lakes",
+    "snow"
+   ],
+   "title": "Grinnell Lake, Glacier National Park, Montana",
+   "credit": "\u00a9 Pung/Shutterstock",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "bing-3169ffc0680a",
+   "url": "http://pi.example:8098/photos/bing-3169ffc0680a.jpg",
+   "source": "bing",
+   "subjects": [
+    "forest"
+   ],
+   "title": "Old olive grove in the Serra Tramuntana range, Majorca, Spain",
+   "credit": "\u00a9 cinoby/Getty Images",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "bing-1a3d0875fc8d",
+   "url": "http://pi.example:8098/photos/bing-1a3d0875fc8d.jpg",
+   "source": "bing",
+   "subjects": [
+    "mountains",
+    "lakes",
+    "forest",
+    "countryside"
+   ],
+   "title": "Lake Dobson in Mount Field National Park of Tasmania",
+   "credit": "\u00a9 Tom Mackie/plainpicture",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "bing-3cc2c0cf98eb",
+   "url": "http://pi.example:8098/photos/bing-3cc2c0cf98eb.jpg",
+   "source": "bing",
+   "subjects": [
+    "lakes",
+    "landmarks"
+   ],
+   "title": "Urquhart Castle and Loch Ness in the Scottish Highlands",
+   "credit": "\u00a9 AWL Images/Danita Delimont",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "bing-128b65f7a336",
+   "url": "http://pi.example:8098/photos/bing-128b65f7a336.jpg",
+   "source": "bing",
+   "subjects": [
+    "coast"
+   ],
+   "title": "Memorial at the Juno Beach Centre in Courseulles-sur-Mer, France",
+   "credit": "\u00a9 David Jones/Alamy",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "bing-10fffaed9e26",
+   "url": "http://pi.example:8098/photos/bing-10fffaed9e26.jpg",
+   "source": "bing",
+   "subjects": [
+    "lakes",
+    "snow"
+   ],
+   "title": "Hummock ice on Lake Peipus in Estonia",
+   "credit": "\u00a9 Sven Zacek/Minden Pictures",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "bing-7c4060bc6301",
+   "url": "http://pi.example:8098/photos/bing-7c4060bc6301.jpg",
+   "source": "bing",
+   "subjects": [
+    "forest"
+   ],
+   "title": "Bamboo forest, P\u012bp\u012bwai Trail, Haleakal\u0101 National Park, Maui, Hawaii",
+   "credit": "\u00a9 MNStudio/Getty Images",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "bing-909b1f227451",
+   "url": "http://pi.example:8098/photos/bing-909b1f227451.jpg",
+   "source": "bing",
+   "subjects": [
+    "coast",
+    "aerial"
+   ],
+   "title": "Aerial view of the Venice Skatepark in Venice Beach, Los Angeles",
+   "credit": "\u00a9 Ingus Kruklitis/Getty Images",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "bing-abc5bfc79dab",
+   "url": "http://pi.example:8098/photos/bing-abc5bfc79dab.jpg",
+   "source": "bing",
+   "subjects": [
+    "coast",
+    "sky",
+    "landmarks"
+   ],
+   "title": "South Stack Lighthouse at sunset, Holy Island, Wales",
+   "credit": "\u00a9 mariotlr/Getty Images",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "bing-f638ad25a5ae",
+   "url": "http://pi.example:8098/photos/bing-f638ad25a5ae.jpg",
+   "source": "bing",
+   "subjects": [
+    "mountains",
+    "snow"
+   ],
+   "title": "Ski touring in the High Tauern mountain range near Bad Gastein, Austria",
+   "credit": "\u00a9 RooM the Agency/Alamy",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "bing-ddda57e48bf5",
+   "url": "http://pi.example:8098/photos/bing-ddda57e48bf5.jpg",
+   "source": "bing",
+   "subjects": [
+    "forest",
+    "desert"
+   ],
+   "title": "Joshua Tree National Park, California",
+   "credit": "\u00a9 Chris Moore - Exploring Light Photography/Tandem Stills + Motion",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "bing-cd6cc40ee065",
+   "url": "http://pi.example:8098/photos/bing-cd6cc40ee065.jpg",
+   "source": "bing",
+   "subjects": [
+    "mountains",
+    "lakes",
+    "snow"
+   ],
+   "title": "Lake Bled, Slovenia",
+   "credit": "\u00a9 Kesu01/Getty Images",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "bing-129150b481ea",
+   "url": "http://pi.example:8098/photos/bing-129150b481ea.jpg",
+   "source": "bing",
+   "subjects": [
+    "coast"
+   ],
+   "title": "Hong Kong SAR",
+   "credit": "\u00a9 leungchopan/Getty Images",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "commons-631442f21c4f",
+   "url": "http://pi.example:8098/photos/commons-631442f21c4f.jpg",
+   "source": "commons",
+   "subjects": [
+    "mountains"
+   ],
+   "title": "ET Afar asv2018-01 img100 Ertale",
+   "credit": "A.Savin",
+   "licence": "FAL",
+   "page": "https://commons.wikimedia.org/wiki/File:ET_Afar_asv2018-01_img100_Ertale.jpg"
+  },
+  {
+   "id": "commons-782ee1e7ec1a",
+   "url": "http://pi.example:8098/photos/commons-782ee1e7ec1a.jpg",
+   "source": "commons",
+   "subjects": [
+    "sky"
+   ],
+   "title": "Water reflection of sunset with gray and orange clouds and boats moored to the bank in Pakse Laos",
+   "credit": "Basile Morin",
+   "licence": "CC BY-SA 4.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Water_reflection_of_sunset_with_gray_and_orange_clouds_and_boats_moored_to_the_bank_in_Pakse_Laos.jpg"
+  },
+  {
+   "id": "commons-51b5080dacdc",
+   "url": "http://pi.example:8098/photos/commons-51b5080dacdc.jpg",
+   "source": "commons",
+   "subjects": [
+    "mountains"
+   ],
+   "title": "Brei\u00f0amerkurj\u00f6kull glacier, Iceland, 20240719 1514 2687",
+   "credit": "Jakub Ha\u0142un",
+   "licence": "CC BY 4.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Brei%C3%B0amerkurj%C3%B6kull_glacier,_Iceland,_20240719_1514_2687.jpg"
+  },
+  {
+   "id": "commons-62a0f30d317f",
+   "url": "http://pi.example:8098/photos/commons-62a0f30d317f.jpg",
+   "source": "commons",
+   "subjects": [
+    "lakes"
+   ],
+   "title": "Mountains in snow, Mountain lake, Chola Valley, Nepal, Himalayas",
+   "credit": "Vyacheslav Argenberg",
+   "licence": "CC BY 4.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Mountains_in_snow,_Mountain_lake,_Chola_Valley,_Nepal,_Himalayas.jpg"
+  },
+  {
+   "id": "commons-42fd232f0cb7",
+   "url": "http://pi.example:8098/photos/commons-42fd232f0cb7.jpg",
+   "source": "commons",
+   "subjects": [
+    "countryside"
+   ],
+   "title": "\u0410\u0439\u0441\u0431\u0435\u0440\u0433 \u0432 \u0440\u0430\u0439\u043e\u043d\u0435 \u0417\u0424\u0418",
+   "credit": "\u041d\u0438\u043a\u043e\u043b\u0430\u0439 \u0413\u0435\u0440\u043d\u0435\u0442",
+   "licence": "CC BY-SA 4.0",
+   "page": "https://commons.wikimedia.org/wiki/File:%D0%90%D0%B9%D1%81%D0%B1%D0%B5%D1%80%D0%B3_%D0%B2_%D1%80%D0%B0%D0%B9%D0%BE%D0%BD%D0%B5_%D0%97%D0%A4%D0%98.jpg"
+  },
+  {
+   "id": "commons-01aa27f7cd86",
+   "url": "http://pi.example:8098/photos/commons-01aa27f7cd86.jpg",
+   "source": "commons",
+   "subjects": [
+    "countryside"
+   ],
+   "title": "Grose Valley, NSW, Australia - April 2013",
+   "credit": "Diliff",
+   "licence": "CC BY-SA 3.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Grose_Valley,_NSW,_Australia_-_April_2013.jpg"
+  },
+  {
+   "id": "commons-d40c4c98868b",
+   "url": "http://pi.example:8098/photos/commons-d40c4c98868b.jpg",
+   "source": "commons",
+   "subjects": [
+    "sky"
+   ],
+   "title": "Kirchspiel, R\u00f6dder, M\u00e4usescheune -- 2014 -- 2940-4",
+   "credit": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Kirchspiel,_R%C3%B6dder,_M%C3%A4usescheune_--_2014_--_2940-4.jpg"
+  },
+  {
+   "id": "commons-05ab0db274df",
+   "url": "http://pi.example:8098/photos/commons-05ab0db274df.jpg",
+   "source": "commons",
+   "subjects": [
+    "sky"
+   ],
+   "title": "Isaac Lake during golden hour, moments before a storm (DSCF2631)",
+   "credit": "Trougnouf",
+   "licence": "CC BY 4.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Isaac_Lake_during_golden_hour,_moments_before_a_storm_(DSCF2631).jpg"
+  },
+  {
+   "id": "commons-744945285c59",
+   "url": "http://pi.example:8098/photos/commons-744945285c59.jpg",
+   "source": "commons",
+   "subjects": [
+    "lakes"
+   ],
+   "title": "Building of the Salins de Frontignan 14",
+   "credit": "Christian Ferrer",
+   "licence": "CC BY 4.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Building_of_the_Salins_de_Frontignan_14.jpg"
+  },
+  {
+   "id": "commons-ee442063771f",
+   "url": "http://pi.example:8098/photos/commons-ee442063771f.jpg",
+   "source": "commons",
+   "subjects": [
+    "earth_from_space"
+   ],
+   "title": "ISS035-E-007148 Nile - Sinai - Dead Sea - Wide Angle View",
+   "credit": "Expedition 35 Crew Image courtesy of the NASA Johnson Space Center, Image Science & Analysis Laboratory Derivative work including grading, noise reduction, lens distortion and vignetting correction a\u2026",
+   "licence": "Public domain",
+   "page": "https://commons.wikimedia.org/wiki/File:ISS035-E-007148_Nile_-_Sinai_-_Dead_Sea_-_Wide_Angle_View.jpg"
+  },
+  {
+   "id": "commons-ae48487efd85",
+   "url": "http://pi.example:8098/photos/commons-ae48487efd85.jpg",
+   "source": "commons",
+   "subjects": [
+    "sky"
+   ],
+   "title": "D\u00fclmen, Kirchspiel, B\u00f6rnste, Neustr\u00e4\u00dfer Graben -- 2022 -- 9891",
+   "credit": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0",
+   "page": "https://commons.wikimedia.org/wiki/File:D%C3%BClmen,_Kirchspiel,_B%C3%B6rnste,_Neustr%C3%A4%C3%9Fer_Graben_--_2022_--_9891.jpg"
+  },
+  {
+   "id": "commons-05d10d21d7e2",
+   "url": "http://pi.example:8098/photos/commons-05d10d21d7e2.jpg",
+   "source": "commons",
+   "subjects": [
+    "coast",
+    "sky"
+   ],
+   "title": "Norderney, Nordsee am Oststrand -- 2016 -- 5167 (bw) - 2",
+   "credit": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Norderney,_Nordsee_am_Oststrand_--_2016_--_5167_(bw)_-_2.jpg"
+  },
+  {
+   "id": "commons-52b4f7172709",
+   "url": "http://pi.example:8098/photos/commons-52b4f7172709.jpg",
+   "source": "commons",
+   "subjects": [
+    "mountains"
+   ],
+   "title": "Mount Ararat and the Yerevan skyline",
+   "credit": "\u054d\u0567\u0580\u0578\u0582\u056a \u0548\u0582\u0580\u056b\u0577\u0565\u0561\u0576 (Serouj Ourishian)",
+   "licence": "CC BY-SA 3.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Mount_Ararat_and_the_Yerevan_skyline.jpg"
+  },
+  {
+   "id": "commons-e9232f9fa908",
+   "url": "http://pi.example:8098/photos/commons-e9232f9fa908.jpg",
+   "source": "commons",
+   "subjects": [
+    "lakes"
+   ],
+   "title": "\u041f\u0440\u0438\u0431\u0430\u043b\u0445\u0430\u0448\u0441\u043a\u0438\u0439 \u0437\u0430\u043a\u0430\u0437\u043d\u0438\u043a, \u0441\u043e\u043b\u043e\u043d\u0447\u0430\u043a \u0441\u0432\u0435\u0440\u0445\u0443",
+   "credit": "Nikolai Bulykin",
+   "licence": "CC BY-SA 4.0",
+   "page": "https://commons.wikimedia.org/wiki/File:%D0%9F%D1%80%D0%B8%D0%B1%D0%B0%D0%BB%D1%85%D0%B0%D1%88%D1%81%D0%BA%D0%B8%D0%B9_%D0%B7%D0%B0%D0%BA%D0%B0%D0%B7%D0%BD%D0%B8%D0%BA,_%D1%81%D0%BE%D0%BB%D0%BE%D0%BD%D1%87%D0%B0%D0%BA_%D1%81%D0%B2%D0%B5%D1%80%D1%85%D1%83.jpg"
+  },
+  {
+   "id": "commons-e2f0f3456e6d",
+   "url": "http://pi.example:8098/photos/commons-e2f0f3456e6d.jpg",
+   "source": "commons",
+   "subjects": [
+    "landmarks"
+   ],
+   "title": "El Palau de les Arts Reina Sof\u00eda, Valencia - Jan 2007",
+   "credit": "Diliff",
+   "licence": "CC BY-SA 3.0",
+   "page": "https://commons.wikimedia.org/wiki/File:El_Palau_de_les_Arts_Reina_Sof%C3%ADa,_Valencia_-_Jan_2007.jpg"
+  },
+  {
+   "id": "earth_view-707f6b27b356",
+   "url": "http://pi.example:8098/photos/earth_view-707f6b27b356.jpg",
+   "source": "earth_view",
+   "subjects": [
+    "aerial"
+   ],
+   "title": "Baja California Sur, Mexico",
+   "credit": "\u00a92019 Cnes/Spot Image, Maxar Technologies",
+   "licence": "",
+   "page": "https://www.google.com/maps/@25.108582,-111.772563,14z/data=!3m1!1e3"
+  },
+  {
+   "id": "earth_view-7e8250dfc4ec",
+   "url": "http://pi.example:8098/photos/earth_view-7e8250dfc4ec.jpg",
+   "source": "earth_view",
+   "subjects": [
+    "aerial"
+   ],
+   "title": "Korgalzhyn District, Kazakhstan",
+   "credit": "\u00a92019 Cnes/Spot Image, Maxar Technologies, Landsat",
+   "licence": "",
+   "page": "https://www.google.com/maps/@50.319964,69.08687,13z/data=!3m1!1e3"
+  },
+  {
+   "id": "earth_view-4f95c3cf2c7c",
+   "url": "http://pi.example:8098/photos/earth_view-4f95c3cf2c7c.jpg",
+   "source": "earth_view",
+   "subjects": [
+    "aerial"
+   ],
+   "title": "Hainan, China",
+   "credit": "\u00a92019 CNES / Astrium, Cnes/Spot Image, Maxar Technologies",
+   "licence": "",
+   "page": "https://www.google.com/maps/@36.654612,100.473769,14z/data=!3m1!1e3"
+  },
+  {
+   "id": "earth_view-f6920d2ecbf7",
+   "url": "http://pi.example:8098/photos/earth_view-f6920d2ecbf7.jpg",
+   "source": "earth_view",
+   "subjects": [
+    "aerial"
+   ],
+   "title": "Sydney, Australia",
+   "credit": "\u00a92019 CNES / Astrium, Maxar Technologies, Sinclair Knight Merz",
+   "licence": "",
+   "page": "https://www.google.com/maps/@-33.856829,151.214679,19z/data=!3m1!1e3"
+  },
+  {
+   "id": "earth_view-6d78b19a042a",
+   "url": "http://pi.example:8098/photos/earth_view-6d78b19a042a.jpg",
+   "source": "earth_view",
+   "subjects": [
+    "aerial"
+   ],
+   "title": "Washta, United States",
+   "credit": "\u00a92019 Maxar Technologies",
+   "licence": "",
+   "page": "https://www.google.com/maps/@42.5814,-95.692367,19z/data=!3m1!1e3"
+  },
+  {
+   "id": "earth_view-11107fb19865",
+   "url": "http://pi.example:8098/photos/earth_view-11107fb19865.jpg",
+   "source": "earth_view",
+   "subjects": [
+    "aerial"
+   ],
+   "title": "Soalala, Madagascar",
+   "credit": "\u00a92019 Maxar Technologies",
+   "licence": "",
+   "page": "https://www.google.com/maps/@-15.950972,45.550776,16z/data=!3m1!1e3"
+  },
+  {
+   "id": "earth_view-ba977edd7884",
+   "url": "http://pi.example:8098/photos/earth_view-ba977edd7884.jpg",
+   "source": "earth_view",
+   "subjects": [
+    "aerial"
+   ],
+   "title": "Norfolk, United States",
+   "credit": "\u00a92019 City of Virgina Beach, Commonwealth of Virginia, Maxar Technologies, U.S. Geological Survey, USDA Farm Service Agency",
+   "licence": "",
+   "page": "https://www.google.com/maps/@36.834514,-76.292823,14z/data=!3m1!1e3"
+  },
+  {
+   "id": "earth_view-62fb418140a7",
+   "url": "http://pi.example:8098/photos/earth_view-62fb418140a7.jpg",
+   "source": "earth_view",
+   "subjects": [
+    "aerial"
+   ],
+   "title": "Sa Thay District, Vietnam",
+   "credit": "\u00a92019 CNES / Astrium, Cnes/Spot Image, Maxar Technologies",
+   "licence": "",
+   "page": "https://www.google.com/maps/@14.255316,107.806435,15z/data=!3m1!1e3"
+  },
+  {
+   "id": "earth_view-c1f330d0aff3",
+   "url": "http://pi.example:8098/photos/earth_view-c1f330d0aff3.jpg",
+   "source": "earth_view",
+   "subjects": [
+    "aerial"
+   ],
+   "title": "Antarctica",
+   "credit": "\u00a92019 Maxar Technologies",
+   "licence": "",
+   "page": "https://www.google.com/maps/@-69.143498,39.767418,14z/data=!3m1!1e3"
+  },
+  {
+   "id": "earth_view-3343427bd8ac",
+   "url": "http://pi.example:8098/photos/earth_view-3343427bd8ac.jpg",
+   "source": "earth_view",
+   "subjects": [
+    "aerial"
+   ],
+   "title": "Ngari, China",
+   "credit": "\u00a92019 Cnes/Spot Image, Maxar Technologies",
+   "licence": "",
+   "page": "https://www.google.com/maps/@31.240638,85.092322,15z/data=!3m1!1e3"
+  },
+  {
+   "id": "nasa-68a8509775f2",
+   "url": "http://pi.example:8098/photos/nasa-68a8509775f2.jpg",
+   "source": "nasa",
+   "subjects": [
+    "space"
+   ],
+   "title": "The Milky Way Center Aglow with Dust",
+   "credit": "NASA/JPL-Caltech",
+   "licence": "NASA media guidelines",
+   "page": "https://images.nasa.gov/details/PIA03653"
+  },
+  {
+   "id": "nasa-920235e949a4",
+   "url": "http://pi.example:8098/photos/nasa-920235e949a4.jpg",
+   "source": "nasa",
+   "subjects": [
+    "earth_from_space"
+   ],
+   "title": "iss065e083929 (June 1, 2021) --- This long exposure photograph, taken from the International Space Station as it orbited 262 miles above the Democratic Republic of Congo, reveals city lights on the A\u2026",
+   "credit": "NASA",
+   "licence": "NASA media guidelines",
+   "page": "https://images.nasa.gov/details/iss065e083929"
+  },
+  {
+   "id": "nasa-2b7c2bf64289",
+   "url": "http://pi.example:8098/photos/nasa-2b7c2bf64289.jpg",
+   "source": "nasa",
+   "subjects": [
+    "earth_from_space"
+   ],
+   "title": "Hurricane Michael was captured from the International Space Station on Oct. 10 after the storm made landfall as a category 4 hurricane over the Florida panhandle. The National Hurricane Center report\u2026",
+   "credit": "NASA",
+   "licence": "NASA media guidelines",
+   "page": "https://images.nasa.gov/details/iss057e023131"
+  },
+  {
+   "id": "nasa-9b701953582b",
+   "url": "http://pi.example:8098/photos/nasa-9b701953582b.jpg",
+   "source": "nasa",
+   "subjects": [
+    "space"
+   ],
+   "title": "Triangulum Galaxy Imaged by Herschel, Planck, IRAS, COBE",
+   "credit": "ESA/NASA/JPL-Caltech/GBT/VLA/IRAM/C. Clark (STScI)",
+   "licence": "NASA media guidelines",
+   "page": "https://images.nasa.gov/details/PIA25165"
+  },
+  {
+   "id": "nasa-26f45936243d",
+   "url": "http://pi.example:8098/photos/nasa-26f45936243d.jpg",
+   "source": "nasa",
+   "subjects": [
+    "earth_from_space"
+   ],
+   "title": "View of the ISS taken during flyaround by STS-114 crew",
+   "credit": "NASA",
+   "licence": "NASA media guidelines",
+   "page": "https://images.nasa.gov/details/s114e7235"
+  },
+  {
+   "id": "chromecast-74f87d270ee2",
+   "url": "http://pi.example:8098/photos/chromecast-74f87d270ee2.jpg",
+   "source": "chromecast",
+   "subjects": [
+    "other"
+   ],
+   "title": "",
+   "credit": "Asif Islam",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "chromecast-d46f073baf95",
+   "url": "http://pi.example:8098/photos/chromecast-d46f073baf95.jpg",
+   "source": "chromecast",
+   "subjects": [
+    "other"
+   ],
+   "title": "",
+   "credit": "Robert Klapper",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "chromecast-5f17b35c020c",
+   "url": "http://pi.example:8098/photos/chromecast-5f17b35c020c.jpg",
+   "source": "chromecast",
+   "subjects": [
+    "other"
+   ],
+   "title": "",
+   "credit": "Andr\u00e9 Moleiro",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "chromecast-af8615e465b7",
+   "url": "http://pi.example:8098/photos/chromecast-af8615e465b7.jpg",
+   "source": "chromecast",
+   "subjects": [
+    "other"
+   ],
+   "title": "",
+   "credit": "Tzvika Stein",
+   "licence": "",
+   "page": ""
+  },
+  {
+   "id": "chromecast-5eaa3041ed8d",
+   "url": "http://pi.example:8098/photos/chromecast-5eaa3041ed8d.jpg",
+   "source": "chromecast",
+   "subjects": [
+    "other"
+   ],
+   "title": "",
+   "credit": "Cliff Redeker",
+   "licence": "",
+   "page": ""
+  }
+ ]
+}
