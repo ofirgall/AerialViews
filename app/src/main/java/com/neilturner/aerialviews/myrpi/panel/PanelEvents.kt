@@ -1,0 +1,61 @@
+package com.neilturner.aerialviews.myrpi.panel
+
+/** Things that can happen to the panel. Times are milliseconds from any steady clock. */
+sealed interface PanelEvent {
+    data class Open(
+        val now: Long,
+    ) : PanelEvent
+
+    /** A button press (not release) while open. [keyCode] is an Android key code. */
+    data class Key(
+        val keyCode: Int,
+        val now: Long,
+    ) : PanelEvent
+
+    /** Time passing; closes the panel after the idle limit. */
+    data class Tick(
+        val now: Long,
+    ) : PanelEvent
+
+    /** Counts and availability from outside; replaces what is known about the given sources. */
+    data class SourceInfoChanged(
+        val info: Map<PanelSource, SourceInfo>,
+    ) : PanelEvent
+
+    /** A message from outside, such as "Nothing matches..." (null clears it). */
+    data class ShowMessage(
+        val text: String?,
+    ) : PanelEvent
+}
+
+/** Things for the caller to carry out. */
+sealed interface PanelEffect {
+    data class ToggleDescription(
+        val on: Boolean,
+    ) : PanelEffect
+
+    data class TogglePause(
+        val paused: Boolean,
+    ) : PanelEffect
+
+    data object Next : PanelEffect
+
+    /** Save the sources now; the playlist changes on close. */
+    data class SourcesChanged(
+        val sources: Set<PanelSource>,
+    ) : PanelEffect
+
+    data class ScenesChanged(
+        val scenes: Set<PanelScene>,
+    ) : PanelEffect
+
+    data class Close(
+        val changedSources: Boolean,
+        val changedScenes: Boolean,
+    ) : PanelEffect
+}
+
+data class PanelResult(
+    val state: PanelState,
+    val effects: List<PanelEffect> = emptyList(),
+)
