@@ -196,7 +196,7 @@ internal class TitlesTest {
 
     @Test
     fun `the pi photo feed cleans up`() {
-        val text = javaClass.getResourceAsStream("/myrpi/launcher-sanitized.json")!!.bufferedReader().readText()
+        val text = javaClass.getResourceAsStream("/myrpi/launcher.json")!!.bufferedReader().readText()
         val photos: JsonArray = Json.parseToJsonElement(text).jsonObject["photos"]!!.jsonArray
         assertTrue(photos.size >= 40)
         photos.map { it.jsonObject }.forEach {
