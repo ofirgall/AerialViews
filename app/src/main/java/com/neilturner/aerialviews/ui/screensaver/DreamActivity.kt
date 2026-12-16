@@ -14,6 +14,8 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.neilturner.aerialviews.models.prefs.GeneralPrefs
+import com.neilturner.aerialviews.myrpi.panel.PanelKeyRouter
+import com.neilturner.aerialviews.myrpi.panel.PanelStore
 import com.neilturner.aerialviews.ui.helpers.InputHelper
 import com.neilturner.aerialviews.ui.helpers.LocaleHelper
 import com.neilturner.aerialviews.ui.helpers.WindowHelper.hideSystemUI
@@ -43,6 +45,7 @@ class DreamActivity :
     }
 
     private lateinit var screenController: ScreenController
+    private val panelKeys = PanelKeyRouter(PanelStore())
 
     // Compose needs a LifecycleOwner and SavedStateRegistryOwner above the ComposeView, and a
     // DreamService provides neither. TestActivity gets both from AppCompatActivity.
@@ -182,6 +185,7 @@ class DreamActivity :
         }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (panelKeys.onKeyEvent(event)) return true
         if (this::screenController.isInitialized &&
             InputHelper.handleKeyEvent(event, screenController, ::altWakeUp)
         ) {
