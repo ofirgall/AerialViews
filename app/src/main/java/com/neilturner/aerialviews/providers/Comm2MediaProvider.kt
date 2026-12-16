@@ -69,6 +69,7 @@ class Comm2MediaProvider(
                             AerialMediaMetadata(
                                 timeOfDay = timeOfDay,
                                 scene = scene,
+                                title = asset.title,
                             ),
                     ),
                 )

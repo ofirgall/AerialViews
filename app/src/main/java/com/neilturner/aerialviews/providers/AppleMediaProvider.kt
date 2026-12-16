@@ -69,6 +69,7 @@ class AppleMediaProvider(
                             AerialMediaMetadata(
                                 timeOfDay = timeOfDay,
                                 scene = scene,
+                                title = asset.title,
                             ),
                     ),
                 )

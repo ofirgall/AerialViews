@@ -123,6 +123,20 @@ abstract class BundledVideosProviderContract(
         }
 
     @Test
+    fun `fetch passes the title on and leaves it empty when the source has none`() =
+        runTest {
+            val success = assertInstanceOf(ProviderFetchResult.Success::class.java, provider().fetch())
+            assertEquals("A day title", success.media[0].metadata.title)
+            assertEquals("", success.media[1].metadata.title)
+            assertEquals(
+                "A daytime description",
+                success.media[0]
+                    .metadata.shortDescription
+                    .ifEmpty { "A daytime description" },
+            )
+        }
+
+    @Test
     fun `fetch keeps the bundled https urls`() =
         runTest {
             // Apple's CDN now redirects http to https, which Media3 rejects as a
@@ -186,6 +200,7 @@ abstract class BundledVideosProviderContract(
         timeOfDay: String,
         scene: String,
         poi: String,
+        title: String = "",
     ): String =
         """
         {
@@ -195,6 +210,7 @@ abstract class BundledVideosProviderContract(
           "url-4K-SDR": "https://example.com/${base}_4k_sdr.mp4",
           "url-4K-HDR": "https://example.com/${base}_4k_hdr.mp4",
           "accessibilityLabel": "$description",
+          "title": "$title",
           "pointsOfInterest": { "0": "$poi" },
           "timeOfDay": "$timeOfDay",
           "scene": "$scene"
@@ -206,7 +222,7 @@ abstract class BundledVideosProviderContract(
             """
             {
               "assets": [
-                ${asset("day", "A daytime description", "day", "nature", "poi_key_day")},
+                ${asset("day", "A daytime description", "day", "nature", "poi_key_day", title = "A day title")},
                 ${asset("night", "A nighttime description", "night", "city", "missing_poi_key")},
                 ${asset("sunset", "A filtered sunset", "sunset", "beach", "")},
                 ${asset("bogus", "Unknown values", "bogus", "bogus", "")}

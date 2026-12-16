@@ -69,6 +69,7 @@ class AmazonMediaProvider(
                             AerialMediaMetadata(
                                 timeOfDay = timeOfDay,
                                 scene = scene,
+                                title = asset.title,
                             ),
                     ),
                 )
