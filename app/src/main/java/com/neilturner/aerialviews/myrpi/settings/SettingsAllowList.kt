@@ -1,0 +1,119 @@
+package com.neilturner.aerialviews.myrpi.settings
+
+/** How a setting is stored, which decides its prefix in the file (`bool_`, `string_`, `stringset_`). */
+enum class Kind(
+    val prefix: String,
+) {
+    BOOL("bool_"),
+    STRING("string_"),
+    STRING_SET("stringset_"),
+}
+
+/** One setting the ADB provider may read and change. [key] is the SharedPreferences key. */
+class Setting(
+    val key: String,
+    val kind: Kind,
+    /** Returns a message if [value] is not acceptable, otherwise null. Booleans are checked on their own. */
+    val check: (String) -> String? = { null },
+    /** For sets: the values an element may have. */
+    val elements: Set<String> = emptySet(),
+) {
+    val fileKey get() = kind.prefix + key
+}
+
+/**
+ * The only settings the provider touches. Nothing outside this list is ever read or written,
+ * so another source's address, password or token cannot leave through it.
+ * Keys and value formats are those of upstream's settings export (PreferenceHelper).
+ */
+object SettingsAllowList {
+    private val allQualities = setOf("VIDEO_1080_H264", "VIDEO_1080_SDR", "VIDEO_1080_HDR", "VIDEO_4K_SDR", "VIDEO_4K_HDR")
+    private val comm1Qualities = setOf("VIDEO_1080_H264", "VIDEO_1080_SDR", "VIDEO_4K_SDR")
+    private val amazonQualities = setOf("VIDEO_1080_SDR", "VIDEO_4K_SDR")
+
+    private val classicScenes = setOf("NATURE", "COUNTRYSIDE", "BEACH", "CITY", "SEA", "SPACE")
+    private val amazonScenes = setOf("NATURE", "BEACH", "CITY", "SEA", "SPACE", "PATTERNS", "FIRE")
+    private val comm2Scenes = setOf("NATURE", "WATERFALL", "BEACH", "SEA")
+
+    /** Where the clock (or anything else) is shown: the values of upstream's OverlayType. */
+    private val overlayTypes =
+        setOf(
+            "EMPTY",
+            "CLOCK",
+            "METADATA1",
+            "METADATA2",
+            "METADATA3",
+            "METADATA4",
+            "WEATHER1",
+            "WEATHER2",
+            "MUSIC1",
+            "MUSIC2",
+            "DATE",
+            "MESSAGE1",
+            "MESSAGE2",
+            "MESSAGE3",
+            "MESSAGE4",
+            "COUNTDOWN",
+        )
+
+    private val slots =
+        listOf(
+            "slot_top_left1",
+            "slot_top_left2",
+            "slot_top_right1",
+            "slot_top_right2",
+            "slot_bottom_left1",
+            "slot_bottom_left2",
+            "slot_bottom_right1",
+            "slot_bottom_right2",
+        )
+
+    private fun oneOf(allowed: Set<String>): (String) -> String? =
+        { value -> if (value in allowed) null else "'$value' is not one of ${allowed.sorted().joinToString(", ")}" }
+
+    private fun count(value: String): String? {
+        val number = value.toIntOrNull()
+        return if (number != null && number >= -1) null else "'$value' is not a number (-1 means no limit)"
+    }
+
+    private fun url(value: String): String? = if (value.isEmpty() || isHttpUrl(value)) null else "'$value' is not a http(s) address"
+
+    private fun video(
+        name: String,
+        qualities: Set<String>,
+        scenes: Set<String>,
+        hasCount: Boolean,
+    ): List<Setting> =
+        listOfNotNull(
+            Setting("${name}_videos_enabled", Kind.BOOL),
+            Setting("${name}_videos_quality", Kind.STRING, oneOf(qualities)),
+            Setting("${name}_videos_scene_type", Kind.STRING_SET, elements = scenes),
+            if (hasCount) Setting("${name}_videos_count", Kind.STRING, ::count) else null,
+        )
+
+    val settings: List<Setting> =
+        video("apple", allQualities, classicScenes, hasCount = true) +
+            video("amazon", amazonQualities, amazonScenes, hasCount = true) +
+            video("comm1", comm1Qualities, classicScenes, hasCount = true) +
+            video("comm2", comm1Qualities, comm2Scenes, hasCount = true) +
+            listOf(
+                Setting("pi_photos_enabled", Kind.BOOL),
+                Setting("pi_photos_url", Kind.STRING, ::url),
+                Setting("description_view_enabled", Kind.BOOL),
+            ) +
+            slots.map { Setting(it, Kind.STRING, oneOf(overlayTypes)) }
+
+    /** By the key as written in the file, for example `bool_amazon_videos_enabled`. */
+    val byFileKey: Map<String, Setting> = settings.associateBy { it.fileKey }
+
+    /** By the preference key, for example `amazon_videos_enabled`. */
+    val byKey: Map<String, Setting> = settings.associateBy { it.key }
+
+    fun isHttpUrl(value: String): Boolean =
+        try {
+            val uri = java.net.URI(value)
+            uri.scheme?.lowercase() in setOf("http", "https") && !uri.host.isNullOrEmpty()
+        } catch (_: java.net.URISyntaxException) {
+            false
+        }
+}

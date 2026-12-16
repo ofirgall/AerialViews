@@ -205,6 +205,14 @@
             android:grantUriPermissions="false"
             tools:ignore="ExportedContentProvider" />
 
+        <!-- Lets ADB read and change a fixed list of settings. Its shell holds DUMP; ordinary apps can't. -->
+        <provider
+            android:name=".myrpi.settings.SettingsProvider"
+            android:authorities="${applicationId}.settings"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            tools:ignore="ExportedContentProvider" />
+
         <!-- Firebase Analytics and Crashlytics options -->
         <meta-data
             android:name="google_analytics_default_allow_analytics_storage"
