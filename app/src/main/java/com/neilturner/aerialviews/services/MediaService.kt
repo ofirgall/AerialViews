@@ -28,12 +28,14 @@ import com.neilturner.aerialviews.models.prefs.SambaMediaPrefs2
 import com.neilturner.aerialviews.models.prefs.WebDavMediaPrefs
 import com.neilturner.aerialviews.models.prefs.WebDavMediaPrefs2
 import com.neilturner.aerialviews.models.videos.AerialMedia
+import com.neilturner.aerialviews.myrpi.photos.PiPhotoLimiter
 import com.neilturner.aerialviews.providers.AmazonMediaProvider
 import com.neilturner.aerialviews.providers.AppleMediaProvider
 import com.neilturner.aerialviews.providers.Comm1MediaProvider
 import com.neilturner.aerialviews.providers.Comm2MediaProvider
 import com.neilturner.aerialviews.providers.LocalMediaProvider
 import com.neilturner.aerialviews.providers.MediaProvider
+import com.neilturner.aerialviews.providers.PiPhotosMediaProvider
 import com.neilturner.aerialviews.providers.custom.CustomFeedProvider
 import com.neilturner.aerialviews.providers.immich.ImmichMediaProvider
 import com.neilturner.aerialviews.providers.ncmemories.NCMemoriesMediaProvider
@@ -112,6 +114,7 @@ class MediaService(
             providers.add(NCMemoriesMediaProvider(context, NCMemoriesMediaPrefs))
             providers.add(AppleMediaProvider(context, AppleVideoPrefs))
             providers.add(CustomFeedProvider(context, CustomFeedPrefs))
+            providers.add(PiPhotosMediaProvider(context))
         }
         providers.sortBy { it.type == ProviderSourceType.REMOTE }
     }
@@ -180,6 +183,14 @@ class MediaService(
             // Split into videos and photos
             var (videos, photos) = media.partition { it.type == AerialMediaType.VIDEO }
             Timber.i("Total media items: ${media.size}, videos ${videos.size}, photos ${photos.size}")
+
+            // The Pi's photos are limited to half the number of videos, so about one item in three
+            run {
+                val (piPhotos, otherPhotos) = photos.partition { it.source == AerialMediaSource.PI_PHOTOS }
+                if (piPhotos.isNotEmpty()) {
+                    photos = otherPhotos + PiPhotoLimiter.limit(piPhotos, videos.size)
+                }
+            }
 
             // Remove duplicates based on filename (with extension!)
             if (config.removeDuplicates) {
