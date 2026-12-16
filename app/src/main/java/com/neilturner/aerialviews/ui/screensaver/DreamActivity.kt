@@ -5,6 +5,7 @@ import android.content.Intent
 import android.service.dreams.DreamService
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ViewGroup
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -15,6 +16,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.neilturner.aerialviews.models.prefs.GeneralPrefs
 import com.neilturner.aerialviews.myrpi.panel.PanelKeyRouter
+import com.neilturner.aerialviews.myrpi.panel.PanelLayer
 import com.neilturner.aerialviews.myrpi.panel.PanelStore
 import com.neilturner.aerialviews.ui.helpers.InputHelper
 import com.neilturner.aerialviews.ui.helpers.LocaleHelper
@@ -45,7 +47,9 @@ class DreamActivity :
     }
 
     private lateinit var screenController: ScreenController
-    private val panelKeys = PanelKeyRouter(PanelStore())
+    private val panelStore = PanelStore()
+    private val panelKeys = PanelKeyRouter(panelStore)
+    private val panelLayer = PanelLayer(panelStore, panelKeys)
 
     // Compose needs a LifecycleOwner and SavedStateRegistryOwner above the ComposeView, and a
     // DreamService provides neither. TestActivity gets both from AppCompatActivity.
@@ -98,6 +102,7 @@ class DreamActivity :
             }
         setContentView(screenController.view)
         DreamTiming.mark("dream.contentView")
+        (screenController.view as? ViewGroup)?.let { panelLayer.install(this, it) }
 
         InputHelper.setupGestureListener(
             context = this,
@@ -236,6 +241,7 @@ class DreamActivity :
 
     override fun onDetachedFromWindow() {
         Timber.d("onDetachedFromWindow")
+        panelLayer.uninstall()
         if (this::screenController.isInitialized) {
             screenController.stop()
         }
