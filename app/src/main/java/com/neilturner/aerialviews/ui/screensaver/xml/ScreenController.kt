@@ -39,6 +39,7 @@ import com.neilturner.aerialviews.models.music.MusicPlaylist
 import com.neilturner.aerialviews.models.prefs.GeneralPrefs
 import com.neilturner.aerialviews.models.prefs.SonosPrefs
 import com.neilturner.aerialviews.models.videos.AerialMedia
+import com.neilturner.aerialviews.myrpi.description.DescriptionLayer
 import com.neilturner.aerialviews.services.KtorServer
 import com.neilturner.aerialviews.services.MediaService
 import com.neilturner.aerialviews.services.MusicPlayer
@@ -169,6 +170,10 @@ class ScreenController(
     private var overlaySettleJob: Job? = null
     private val metadataJobs = mutableMapOf<OverlayType, Job>()
     private var currentMedia: AerialMedia? = null
+
+    /** The description view (my-rpi); the panel switches it and hides it while open. */
+    var descriptionLayer: DescriptionLayer? = null
+        private set
     private var forcedMuteVideo = false
     private var userMutedVideo = !GeneralPrefs.playsVideoAudio
     private val cacheRepository = PlaylistCacheRepository(context)
@@ -294,6 +299,7 @@ class ScreenController(
         this.bottomRightIds = overlayIds.bottomRightIds
         this.topLeftIds = overlayIds.topLeftIds
         this.topRightIds = overlayIds.topRightIds
+        descriptionLayer = DescriptionLayer(context, overlayViewBinding.layout, ::currentVideoPosition)
         bindOverlayState()
         overlayEventBridge.start()
 
@@ -564,6 +570,7 @@ class ScreenController(
         }
 
         updateMetadataOverlayData(media)
+        descriptionLayer?.setMedia(media)
 
         // Set overlay positions
         overlayHelper.assignOverlaysAndIds(
