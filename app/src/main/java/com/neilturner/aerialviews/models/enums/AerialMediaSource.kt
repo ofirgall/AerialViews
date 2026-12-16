@@ -14,12 +14,13 @@ enum class AerialMediaSource {
     IMMICH,
     NCMEMORIES,
     HLS,
+    PI_PHOTOS,
     ;
 
     /**
      * True for sources served over the network. These are excluded when WiFi-only playback is
      * active and the device is not on WiFi/Ethernet. `UNKNOWN` is treated as local so an
-     * unrecognised source is never dropped.
+     * unrecognised source is never dropped. `PI_PHOTOS` is on the local network, so it is not listed.
      */
     val requiresNetwork: Boolean get() = this in NETWORK_SOURCES
 

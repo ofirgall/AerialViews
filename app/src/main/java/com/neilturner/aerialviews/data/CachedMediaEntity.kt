@@ -1,5 +1,6 @@
 package com.neilturner.aerialviews.data
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
@@ -18,6 +19,8 @@ data class CachedMediaEntity(
     val scene: String,
     val albumName: String,
     val title: String,
+    @ColumnInfo(defaultValue = "''")
+    val sourceLine: String = "",
     val exifDate: String?,
     val exifOffset: String?,
     val exifLatitude: Double?,

@@ -255,6 +255,7 @@ class PlaylistCacheRepository(
                     scene = enumValueOf<SceneType>(entity.scene),
                     albumName = entity.albumName,
                     title = entity.title,
+                    sourceLine = entity.sourceLine,
                     exif =
                         AerialExifMetadata(
                             date = entity.exifDate,
@@ -290,6 +291,7 @@ class PlaylistCacheRepository(
                     scene = m.metadata.scene.name,
                     albumName = m.metadata.albumName,
                     title = m.metadata.title,
+                    sourceLine = m.metadata.sourceLine,
                     exifDate = m.metadata.exif.date,
                     exifOffset = m.metadata.exif.offset,
                     exifLatitude = m.metadata.exif.latitude,

@@ -27,6 +27,8 @@ data class AerialMediaMetadata(
     var exif: AerialExifMetadata = AerialExifMetadata(),
     var albumName: String = "",
     var title: String = "",
+    /** Original source, credit and licence, e.g. `Bing · © novikat/Getty Images`. */
+    var sourceLine: String = "",
 )
 
 data class AerialExifMetadata(
