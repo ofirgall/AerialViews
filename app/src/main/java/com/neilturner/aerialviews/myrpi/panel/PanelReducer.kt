@@ -1,7 +1,7 @@
 package com.neilturner.aerialviews.myrpi.panel
 
 import android.view.KeyEvent
-import com.neilturner.aerialviews.myrpi.description.InfoPart
+import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
 
 /** The whole behaviour of the panel: a pure function of state and event. */
 object PanelReducer {
@@ -16,6 +16,8 @@ object PanelReducer {
             is PanelEvent.SourceInfoChanged -> PanelResult(state.copy(sourceInfo = state.sourceInfo + event.info))
             is PanelEvent.PhotoSourcesLoaded -> PanelResult(photoSources(state, event))
             is PanelEvent.ShowMessage -> PanelResult(state.copy(message = event.text))
+            is PanelEvent.AppearanceLoaded -> PanelResult(state.copy(appearance = event.values))
+            is PanelEvent.DefaultSaverChecked -> PanelResult(state.copy(defaultSaverAvailable = event.available))
             is PanelEvent.PlaybackPaused -> PanelResult(state.copy(paused = event.paused))
         }
 
@@ -44,6 +46,8 @@ object PanelReducer {
                 state.copy(
                     open = true,
                     selection = PanelLayout.opening,
+                    page = PanelPage.TOP,
+                    appearanceTop = 0,
                     message = null,
                     lastInputAt = now,
                     sourcesAtOpen = state.sourcesOn,
@@ -75,15 +79,15 @@ object PanelReducer {
         // Any key counts as input, even one the panel ignores
         val s = state.copy(lastInputAt = event.now)
         return when (event.keyCode) {
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> close(s)
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> back(s)
 
             KeyEvent.KEYCODE_DPAD_UP -> PanelResult(moveRow(s, -1))
 
             KeyEvent.KEYCODE_DPAD_DOWN -> PanelResult(moveRow(s, 1))
 
-            KeyEvent.KEYCODE_DPAD_LEFT -> PanelResult(moveCol(s, -1))
+            KeyEvent.KEYCODE_DPAD_LEFT -> moveCol(s, -1)
 
-            KeyEvent.KEYCODE_DPAD_RIGHT -> PanelResult(moveCol(s, 1))
+            KeyEvent.KEYCODE_DPAD_RIGHT -> moveCol(s, 1)
 
             KeyEvent.KEYCODE_DPAD_CENTER,
             KeyEvent.KEYCODE_ENTER,
@@ -94,31 +98,54 @@ object PanelReducer {
         }
     }
 
+    /** Back on a page goes to the top line with that page's button selected; on the top line it closes. */
+    private fun back(s: PanelState): PanelResult {
+        if (s.page == PanelPage.TOP || s.selection.row == PanelLayout.ROW_BUTTONS) return close(s)
+        return PanelResult(
+            s.copy(page = PanelPage.TOP, selection = PanelSelection(PanelLayout.ROW_BUTTONS, buttonCol(s.page)), message = null),
+        )
+    }
+
+    private fun buttonCol(page: PanelPage): Int = PanelLayout.buttons.indexOf(PanelLayout.buttonOf(page))
+
     private fun moveRow(
         s: PanelState,
         delta: Int,
     ): PanelState {
-        val row = (s.selection.row + delta).coerceIn(0, PanelLayout.ROWS - 1)
+        val row = (s.selection.row + delta).coerceIn(0, PanelLayout.rows(s.page) - 1)
         if (row == s.selection.row) return s.copy(message = null)
-        // Keep the same relative place: the middle stays the middle, the ends stay the ends
+        val col =
+            when {
+                // Into the page: its first item. Back out of it: the button that opened it
+                s.selection.row == PanelLayout.ROW_BUTTONS -> 0
+
+                row == PanelLayout.ROW_BUTTONS -> buttonCol(s.page)
+
+                else -> relativeCol(s, row)
+            }
+        val top = if (s.page == PanelPage.APPEARANCE && row > 0) AppearanceLayout.scrollTop(s.appearanceTop, row - 1) else s.appearanceTop
+        return s.copy(selection = PanelSelection(row, col), appearanceTop = top, message = null)
+    }
+
+    /** Keep the same relative place: the middle stays the middle, the ends stay the ends. */
+    private fun relativeCol(
+        s: PanelState,
+        row: Int,
+    ): Int {
         val from = s.rowSize(s.selection.row)
         val to = s.rowSize(row)
-        val col =
-            if (from <= 1) {
-                0
-            } else {
-                Math.round(s.selection.col.toFloat() * (to - 1) / (from - 1))
-            }
-        return s.copy(selection = PanelSelection(row, col.coerceIn(0, to - 1)), message = null)
+        val col = if (from <= 1) 0 else Math.round(s.selection.col.toFloat() * (to - 1) / (from - 1))
+        return col.coerceIn(0, to - 1)
     }
 
     private fun moveCol(
         s: PanelState,
         delta: Int,
-    ): PanelState {
+    ): PanelResult {
+        if (s.page == PanelPage.APPEARANCE && s.selection.row > 0) return change(s, delta)
         val size = s.rowSize(s.selection.row)
         val col = (s.selection.col + delta).coerceIn(0, size - 1)
-        return s.copy(selection = s.selection.copy(col = col), message = null)
+        return PanelResult(s.copy(selection = s.selection.copy(col = col), message = null))
     }
 
     private fun activate(s: PanelState): PanelResult =
@@ -126,6 +153,7 @@ object PanelReducer {
             is PanelItem.Button -> button(s, item.button)
             is PanelItem.Source -> toggleSource(s, item.source)
             is PanelItem.Scene -> toggleScene(s, item.scene)
+            is PanelItem.Setting -> activateSetting(s, item.index)
         }
 
     private fun button(
@@ -133,41 +161,69 @@ object PanelReducer {
         button: PanelButton,
     ): PanelResult =
         when (button) {
-            PanelButton.TITLE -> {
-                toggleInfo(s, InfoPart.TITLE)
-            }
-
-            PanelButton.DESCRIPTION -> {
-                toggleInfo(s, InfoPart.DESCRIPTION)
-            }
-
-            PanelButton.SOURCE -> {
-                toggleInfo(s, InfoPart.SOURCE)
-            }
-
             PanelButton.PAUSE -> {
                 val paused = !s.paused
                 PanelResult(s.copy(paused = paused, message = null), listOf(PanelEffect.TogglePause(paused)))
             }
 
-            PanelButton.NEXT -> {
-                PanelResult(s.copy(message = null), listOf(PanelEffect.Next))
+            PanelButton.SOURCE_SETTINGS, PanelButton.APPEARANCE -> {
+                PanelResult(s.copy(page = PanelLayout.pageOf(button), selection = PanelSelection(1, 0), appearanceTop = 0, message = null))
+            }
+
+            PanelButton.OPEN_DEFAULT -> {
+                if (s.defaultSaverAvailable) {
+                    val closed = close(s)
+                    closed.copy(effects = closed.effects + PanelEffect.OpenDefaultScreensaver)
+                } else {
+                    PanelResult(s.copy(message = PanelState.MSG_NOT_AVAILABLE))
+                }
             }
         }
 
-    private fun toggleInfo(
+    /** OK on a stepped row steps right (no wrapping); on a toggle it flips. */
+    private fun activateSetting(
         s: PanelState,
-        part: InfoPart,
-    ): PanelResult {
-        val on = !s.infoOn(part)
-        val next =
-            when (part) {
-                InfoPart.TITLE -> s.copy(titleOn = on, message = null)
-                InfoPart.DESCRIPTION -> s.copy(descriptionOn = on, message = null)
-                InfoPart.SOURCE -> s.copy(sourceOn = on, message = null)
+        index: Int,
+    ): PanelResult =
+        when (val setting = AppearanceLayout.rows[index]) {
+            is AppearanceSettings.Toggle -> setToggle(s, setting, !s.toggled(setting))
+            else -> change(s, 1)
+        }
+
+    /** Left and right on the selected setting: a stepped value moves one choice, a toggle is set off or on. */
+    private fun change(
+        s: PanelState,
+        delta: Int,
+    ): PanelResult =
+        when (val setting = AppearanceLayout.rows[s.selection.row - 1]) {
+            is AppearanceSettings.Stepped -> {
+                val value = setting.step(s.stepped(setting), delta)
+                if (value == s.stepped(setting)) PanelResult(s.copy(message = null)) else save(s, setting.key, value)
             }
-        return PanelResult(next, listOf(PanelEffect.ToggleInfo(part, on)))
-    }
+
+            is AppearanceSettings.Toggle -> {
+                setToggle(s, setting, delta > 0)
+            }
+
+            else -> {
+                PanelResult(s)
+            }
+        }
+
+    private fun setToggle(
+        s: PanelState,
+        setting: AppearanceSettings.Toggle,
+        on: Boolean,
+    ): PanelResult = if (on == s.toggled(setting)) PanelResult(s.copy(message = null)) else save(s, setting.key, on.toString())
+
+    private fun save(
+        s: PanelState,
+        key: String,
+        value: String,
+    ) = PanelResult(
+        s.copy(appearance = s.appearance + (key to value), message = null),
+        listOf(PanelEffect.AppearanceChanged(key, value)),
+    )
 
     private fun toggleSource(
         s: PanelState,

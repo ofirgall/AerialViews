@@ -188,6 +188,8 @@ class DescriptionLayer(
     }
 
     /** The text fades away while the panel is open. */
+    fun reloadAppearance() {}
+
     fun setPanelOpen(open: Boolean) {
         panelIsOpen = open
     }

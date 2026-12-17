@@ -82,7 +82,9 @@ class PanelKeyRouterTest {
         assertTrue(down(KEYCODE_DPAD_RIGHT))
         assertTrue(up(KEYCODE_DPAD_RIGHT))
         assertEquals(1, store.state.value.selection.col)
-        assertTrue(down(KEYCODE_DPAD_CENTER))
+        assertTrue(down(KEYCODE_DPAD_CENTER)) // opens Source settings
+        assertTrue(up(KEYCODE_DPAD_CENTER))
+        assertTrue(down(KEYCODE_DPAD_CENTER)) // first card
         assertTrue(up(KEYCODE_DPAD_CENTER))
         assertTrue(effects.any { it is PanelEffect.SourcesChanged })
         assertTrue(down(24)) // volume: swallowed too

@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.neilturner.aerialviews.R
+import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
 import com.neilturner.aerialviews.myrpi.photos.PiPhotoSources
 import kotlinx.coroutines.flow.StateFlow
 
@@ -126,7 +127,7 @@ internal fun PanelSheetContent(
     Column(
         Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.74f)
+            .then(if (state.page == PanelPage.TOP) Modifier else Modifier.fillMaxHeight(0.74f))
             .background(
                 // Dark enough behind the top line already, so text stays readable over bright photos
                 // The sheet is tall, so the top line sits near its top: the gradient darkens early
@@ -153,26 +154,6 @@ internal fun PanelSheetContent(
                 for ((i, button) in PanelLayout.buttons.withIndex()) {
                     val (icon, label, on) =
                         when (button) {
-                            PanelButton.TITLE -> {
-                                Triple(R.drawable.ic_panel_title, if (state.titleOn) "Title on" else "Title off", state.titleOn)
-                            }
-
-                            PanelButton.DESCRIPTION -> {
-                                Triple(
-                                    R.drawable.ic_panel_description,
-                                    if (state.descriptionOn) "Description on" else "Description off",
-                                    state.descriptionOn,
-                                )
-                            }
-
-                            PanelButton.SOURCE -> {
-                                Triple(
-                                    R.drawable.ic_panel_source,
-                                    if (state.sourceOn) "Source on" else "Source off",
-                                    state.sourceOn,
-                                )
-                            }
-
                             PanelButton.PAUSE -> {
                                 if (state.paused) {
                                     Triple(R.drawable.ic_panel_play, "Paused", true)
@@ -181,35 +162,120 @@ internal fun PanelSheetContent(
                                 }
                             }
 
-                            PanelButton.NEXT -> {
-                                Triple(R.drawable.ic_panel_next, "Next", true)
+                            PanelButton.SOURCE_SETTINGS -> {
+                                Triple(R.drawable.ic_panel_photo, "Source settings", true)
+                            }
+
+                            PanelButton.APPEARANCE -> {
+                                Triple(R.drawable.ic_panel_description, "Appearance", true)
+                            }
+
+                            PanelButton.OPEN_DEFAULT -> {
+                                if (state.defaultSaverAvailable) {
+                                    Triple(R.drawable.ic_panel_space, "Open default screensaver", true)
+                                } else {
+                                    Triple(R.drawable.ic_panel_space, PanelState.MSG_NOT_AVAILABLE, false)
+                                }
                             }
                         }
                     PanelButtonView(icon, label, on, sel.row == PanelLayout.ROW_BUTTONS && sel.col == i)
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
 
-        CardRow(state, PanelLayout.videoSources, PanelLayout.ROW_VIDEOS)
-        Spacer(Modifier.height(16.dp))
-
-        CardRow(state, state.photoCards, PanelLayout.ROW_PHOTOS)
-        Spacer(Modifier.height(16.dp))
-
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            for ((i, scene) in PanelLayout.scenes.withIndex()) {
-                SceneChip(
-                    scene = scene,
-                    on = scene in state.scenesOn,
-                    selected = sel.row == PanelLayout.ROW_SCENES && sel.col == i,
-                )
-            }
+        when (state.page) {
+            PanelPage.TOP -> Unit
+            PanelPage.SOURCES -> SourcesPage(state)
+            PanelPage.APPEARANCE -> AppearancePage(state)
         }
 
         // A fixed-height line, so a message appearing doesn't move the rows
         Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
             state.message?.let { Text(it, style = panelText(14, FontWeight.Medium, 0.8f)) }
+        }
+    }
+}
+
+/** Today's rows: the video cards, the photo cards and the scene chips. */
+@Composable
+private fun SourcesPage(state: PanelState) {
+    val sel = state.selection
+    Spacer(Modifier.height(16.dp))
+
+    CardRow(state, PanelLayout.videoSources, PanelLayout.ROW_VIDEOS)
+    Spacer(Modifier.height(16.dp))
+
+    CardRow(state, state.photoCards, PanelLayout.ROW_PHOTOS)
+    Spacer(Modifier.height(16.dp))
+
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        for ((i, scene) in PanelLayout.scenes.withIndex()) {
+            SceneChip(
+                scene = scene,
+                on = scene in state.scenesOn,
+                selected = sel.row == PanelLayout.ROW_SCENES && sel.col == i,
+            )
+        }
+    }
+}
+
+private val ENTRY_HEIGHT = 34.dp
+private val LIST_WIDTH = 560.dp
+
+/** The Appearance list: [AppearanceLayout.VISIBLE] entries from `appearanceTop`, so the selected row is always drawn. */
+@Composable
+private fun AppearancePage(state: PanelState) {
+    Spacer(Modifier.height(12.dp))
+    Column(Modifier.width(LIST_WIDTH).height(ENTRY_HEIGHT * AppearanceLayout.VISIBLE)) {
+        val shown = AppearanceLayout.entries.drop(state.appearanceTop).take(AppearanceLayout.VISIBLE)
+        for (entry in shown) {
+            when (entry) {
+                is AppearanceLayout.Entry.Heading -> {
+                    Box(
+                        Modifier.fillMaxWidth().height(ENTRY_HEIGHT).padding(start = 16.dp, bottom = 4.dp),
+                        contentAlignment = Alignment.BottomStart,
+                    ) {
+                        Text(entry.text.uppercase(), style = panelText(12, FontWeight.SemiBold, 0.6f), maxLines = 1)
+                    }
+                }
+
+                is AppearanceLayout.Entry.Row -> {
+                    val (label, value) =
+                        when (val setting = entry.setting) {
+                            is AppearanceSettings.Stepped -> setting.label to setting.label(state.stepped(setting))
+                            is AppearanceSettings.Toggle -> setting.label to if (state.toggled(setting)) "On" else "Off"
+                            else -> "" to ""
+                        }
+                    SettingRow(label, value, state.selection.row == entry.index + 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingRow(
+    label: String,
+    value: String,
+    selected: Boolean,
+) {
+    Selectable(
+        selected = selected,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth().height(ENTRY_HEIGHT),
+        fill = if (selected) OnFill else Color.Transparent,
+        scaleOnSelect = false,
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = panelText(16, FontWeight.Medium), maxLines = 1)
+            Text(
+                " " + ".".repeat(60),
+                modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                style = panelText(12, FontWeight.Normal, 0.25f),
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
+            )
+            Text(if (selected) "\u2039  $value  \u203A" else value, style = panelText(16, FontWeight.SemiBold), maxLines = 1)
         }
     }
 }
@@ -393,9 +459,10 @@ private fun Selectable(
     shape: RoundedCornerShape,
     modifier: Modifier,
     fill: Color,
+    scaleOnSelect: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val scale by animateFloatAsState(if (selected) SELECTED_SCALE else 1f, tween(SELECT_MS), label = "scale")
+    val scale by animateFloatAsState(if (selected && scaleOnSelect) SELECTED_SCALE else 1f, tween(SELECT_MS), label = "scale")
     val outline by animateFloatAsState(if (selected) 1f else 0f, tween(SELECT_MS), label = "outline")
     Box(
         modifier

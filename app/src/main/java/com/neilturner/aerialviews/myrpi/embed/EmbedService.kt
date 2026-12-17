@@ -23,7 +23,6 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.neilturner.aerialviews.R
 import com.neilturner.aerialviews.myrpi.description.DescriptionModel
-import com.neilturner.aerialviews.myrpi.description.DescriptionPrefs
 import com.neilturner.aerialviews.myrpi.mix.KotprefMixStore
 import com.neilturner.aerialviews.myrpi.mix.MixPrefs
 import com.neilturner.aerialviews.myrpi.panel.PanelKeyRouter
@@ -105,13 +104,7 @@ class EmbedService : Service() {
             host = newHost
             owner.start()
             val store =
-                PanelStore(
-                    MixPrefs(KotprefMixStore).initialState().copy(
-                        titleOn = DescriptionPrefs.titleEnabled,
-                        descriptionOn = DescriptionPrefs.textEnabled,
-                        sourceOn = DescriptionPrefs.sourceEnabled,
-                    ),
-                )
+                PanelStore(MixPrefs(KotprefMixStore).initialState())
             val router = PanelKeyRouter(store)
             val layer = PanelLayer(store, router)
             val newController = ScreenController(themed)
