@@ -29,6 +29,8 @@ data class AerialMediaMetadata(
     var title: String = "",
     /** Original source, credit and licence, e.g. `Bing · © novikat/Getty Images`. */
     var sourceLine: String = "",
+    /** The Pi feed's own id for where a photo came from, e.g. `bing`; empty for everything else. */
+    var photoSourceId: String = "",
 )
 
 data class AerialExifMetadata(

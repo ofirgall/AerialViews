@@ -14,9 +14,24 @@ object PanelReducer {
             is PanelEvent.Key -> if (state.open) key(state, event) else PanelResult(state)
             is PanelEvent.Tick -> tick(state, event.now)
             is PanelEvent.SourceInfoChanged -> PanelResult(state.copy(sourceInfo = state.sourceInfo + event.info))
+            is PanelEvent.PhotoSourcesLoaded -> PanelResult(photoSources(state, event))
             is PanelEvent.ShowMessage -> PanelResult(state.copy(message = event.text))
             is PanelEvent.PlaybackPaused -> PanelResult(state.copy(paused = event.paused))
         }
+
+    private fun photoSources(
+        state: PanelState,
+        event: PanelEvent.PhotoSourcesLoaded,
+    ): PanelState {
+        fun swap(sources: Set<PanelSource>) =
+            sources.filterNot { it is PanelSource.Photo }.toSet() +
+                event.ids.filter { it in event.on }.map { PanelSource.Photo(it) }
+        val next = state.copy(photoIds = event.ids, sourcesOn = swap(state.sourcesOn), sourcesAtOpen = swap(state.sourcesAtOpen))
+        // The photo row may now be shorter than the column that was selected
+        val sel = next.selection
+        val col = sel.col.coerceIn(0, next.rowSize(sel.row) - 1)
+        return next.copy(selection = sel.copy(col = col))
+    }
 
     private fun open(
         state: PanelState,
@@ -83,11 +98,11 @@ object PanelReducer {
         s: PanelState,
         delta: Int,
     ): PanelState {
-        val row = (s.selection.row + delta).coerceIn(0, PanelLayout.rowSizes.lastIndex)
+        val row = (s.selection.row + delta).coerceIn(0, PanelLayout.ROWS - 1)
         if (row == s.selection.row) return s.copy(message = null)
         // Keep the same relative place: the middle stays the middle, the ends stay the ends
-        val from = PanelLayout.rowSizes[s.selection.row]
-        val to = PanelLayout.rowSizes[row]
+        val from = s.rowSize(s.selection.row)
+        val to = s.rowSize(row)
         val col =
             if (from <= 1) {
                 0
@@ -101,13 +116,13 @@ object PanelReducer {
         s: PanelState,
         delta: Int,
     ): PanelState {
-        val size = PanelLayout.rowSizes[s.selection.row]
+        val size = s.rowSize(s.selection.row)
         val col = (s.selection.col + delta).coerceIn(0, size - 1)
         return s.copy(selection = s.selection.copy(col = col), message = null)
     }
 
     private fun activate(s: PanelState): PanelResult =
-        when (val item = s.selection.item) {
+        when (val item = s.selectedItem) {
             is PanelItem.Button -> button(s, item.button)
             is PanelItem.Source -> toggleSource(s, item.source)
             is PanelItem.Scene -> toggleScene(s, item.scene)
@@ -158,13 +173,22 @@ object PanelReducer {
         s: PanelState,
         source: PanelSource,
     ): PanelResult {
-        val usable = { p: PanelSource -> p in s.sourcesOn && s.info(p).available }
+        if (source == PanelSource.PhotosPlaceholder) {
+            val info = s.info(source)
+            val message =
+                when {
+                    !info.available -> PanelState.MSG_NOT_AVAILABLE
+                    info.count == null -> PanelState.MSG_LOADING
+                    else -> PanelState.MSG_NO_PHOTOS
+                }
+            return PanelResult(s.copy(message = message))
+        }
         if (!s.info(source).available) {
             return PanelResult(s.copy(message = PanelState.MSG_NOT_AVAILABLE))
         }
         if (source in s.sourcesOn) {
-            // Switching off must leave one source that is on and can be used
-            if (PanelSource.entries.none { it != source && usable(it) }) {
+            // Switching off must leave one source, video or photo, that is on and can be used
+            if (s.sourcesOn.none { it != source && s.info(it).available }) {
                 return PanelResult(s.copy(message = PanelState.MSG_ONE_SOURCE))
             }
             return changeSources(s, s.sourcesOn - source)

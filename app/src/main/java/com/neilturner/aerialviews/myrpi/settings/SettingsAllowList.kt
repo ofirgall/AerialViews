@@ -1,6 +1,7 @@
 package com.neilturner.aerialviews.myrpi.settings
 
 import com.neilturner.aerialviews.myrpi.photos.PiPhotoScenes
+import com.neilturner.aerialviews.myrpi.photos.PiPhotoSources
 
 /** How a setting is stored, which decides its prefix in the file (`bool_`, `string_`, `stringset_`). */
 enum class Kind(
@@ -19,6 +20,8 @@ class Setting(
     val check: (String) -> String? = { null },
     /** For sets: the values an element may have. */
     val elements: Set<String> = emptySet(),
+    /** For sets with free-form elements: what each must match (used instead of [elements]). */
+    val elementPattern: Regex? = null,
 ) {
     val fileKey get() = kind.prefix + key
 }
@@ -101,6 +104,8 @@ object SettingsAllowList {
             listOf(
                 Setting("pi_photos_enabled", Kind.BOOL),
                 Setting("pi_photos_url", Kind.STRING, ::url),
+                // Feed source ids switched off; the Pi can add sources, so the ids are free-form
+                Setting("pi_photos_sources_off", Kind.STRING_SET, elementPattern = PiPhotoSources.ID_PATTERN),
                 Setting("pi_photos_scene_type", Kind.STRING_SET, elements = PiPhotoScenes.ALL.toSet()),
                 // The panel's own scenes, lowercase; each source's own scene setting follows from it
                 Setting("panel_scenes", Kind.STRING_SET, elements = PiPhotoScenes.ALL.toSet()),

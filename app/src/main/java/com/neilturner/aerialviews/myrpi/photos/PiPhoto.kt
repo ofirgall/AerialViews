@@ -26,16 +26,7 @@ data class PiFeed(
 )
 
 object PiPhotoSourceLine {
-    private val names =
-        mapOf(
-            "bing" to "Bing",
-            "commons" to "Wikimedia Commons",
-            "earth_view" to "Google Earth View",
-            "nasa" to "NASA",
-            "chromecast" to "Google Chromecast",
-        )
-
-    fun displayName(sourceKey: String): String = names[sourceKey.trim().lowercase()] ?: sourceKey.trim()
+    fun displayName(sourceKey: String): String = PiPhotoSources.displayName(sourceKey)
 
     fun build(
         sourceKey: String,

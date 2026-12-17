@@ -17,6 +17,7 @@ import com.neilturner.aerialviews.myrpi.panel.PanelEffect
 import com.neilturner.aerialviews.myrpi.panel.PanelEvent
 import com.neilturner.aerialviews.myrpi.panel.PanelSource
 import com.neilturner.aerialviews.myrpi.panel.PanelStore
+import com.neilturner.aerialviews.myrpi.photos.PiPhotoSources
 import com.neilturner.aerialviews.myrpi.photos.PiPhotosPrefs
 import com.neilturner.aerialviews.myrpi.photos.PiPhotosStatus
 import com.neilturner.aerialviews.providers.PiPhotosMediaProvider
@@ -79,6 +80,8 @@ class MixController(
         PiPhotosStatus.state
             .onEach { s ->
                 catalog = catalog.copy(piPhotos = if (s.reachable == null) null else s.photos, piReachable = s.reachable)
+                val ids = PiPhotoSources.idsIn(s.photos)
+                store.dispatch(PanelEvent.PhotoSourcesLoaded(ids, prefs.photoSourcesOn(ids)))
                 recount()
             }.launchIn(scope)
         // The playlist only reads the feed when the Pi's photos are on. Read it once for the panel's
@@ -105,7 +108,7 @@ class MixController(
     private fun onEffect(effect: PanelEffect) {
         when (effect) {
             is PanelEffect.SourcesChanged -> {
-                prefs.saveSources(effect.sources)
+                prefs.saveSources(effect.sources, store.state.value.photoIds)
                 recount()
             }
 
@@ -177,18 +180,25 @@ class MixController(
                 AerialMediaSource.APPLE -> PanelSource.APPLE
                 AerialMediaSource.AMAZON -> PanelSource.AMAZON
                 AerialMediaSource.COMM1, AerialMediaSource.COMM2 -> PanelSource.COMMUNITY
-                AerialMediaSource.PI_PHOTOS -> PanelSource.PI_PHOTOS
+                AerialMediaSource.PI_PHOTOS -> PanelSource.PhotosPlaceholder
                 else -> null
             }
         val photo =
-            if (source == PanelSource.PI_PHOTOS) {
+            if (source == PanelSource.PhotosPlaceholder) {
                 val uri = media.uri.toString()
                 catalog.piPhotos?.firstOrNull { it.url.trim() == uri }
             } else {
                 null
             }
+        // A Pi photo is judged by its own source; if the feed no longer has it, by the photos in general
+        val photoSource =
+            when {
+                photo != null -> PanelSource.Photo(PiPhotoSources.idOf(photo))
+                media.metadata.photoSourceId.isNotEmpty() -> PanelSource.Photo(media.metadata.photoSourceId)
+                else -> source
+            }
         val scene = if (media.type == AerialMediaType.VIDEO) media.metadata.scene.name else null
-        return ItemFacts(source, scene, photo)
+        return ItemFacts(photoSource, scene, photo)
     }
 
     companion object {

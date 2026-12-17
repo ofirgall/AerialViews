@@ -188,7 +188,7 @@ class MediaService(
             run {
                 val (piPhotos, otherPhotos) = photos.partition { it.source == AerialMediaSource.PI_PHOTOS }
                 if (piPhotos.isNotEmpty()) {
-                    photos = otherPhotos + PiPhotoLimiter.limit(piPhotos, videos.size)
+                    photos = otherPhotos + PiPhotoLimiter.limit(piPhotos, videos.size, sourceOf = { it.metadata.photoSourceId })
                 }
             }
 

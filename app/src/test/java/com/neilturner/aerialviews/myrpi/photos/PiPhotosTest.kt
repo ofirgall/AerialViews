@@ -139,9 +139,82 @@ internal class PiPhotosTest {
     }
 
     @Test
-    fun `unknown source key is used as is and empty credit is skipped`() {
-        assertEquals("flickr", PiPhotoSourceLine.build("flickr", "", ""))
+    fun `unknown source key is capitalised and empty credit is skipped`() {
+        assertEquals("Flickr", PiPhotoSourceLine.build("flickr", "", ""))
         assertEquals("Bing", PiPhotoSourceLine.build("bing", "", ""))
         assertEquals("", PiPhotoSourceLine.build("", "", ""))
+    }
+}
+
+internal class PiPhotoSourcesTest {
+    private fun fixturePhotos(): List<PiPhoto> =
+        PiPhotoParser.parse(
+            javaClass.getResource("/myrpi/launcher.json")!!.readText(),
+            "http://pi.example:8098/launcher.json",
+        )
+
+    @Test
+    fun `names and unknown ids`() {
+        assertEquals("Bing", PiPhotoSources.displayName("bing"))
+        assertEquals("Google Chromecast", PiPhotoSources.displayName("chromecast"))
+        assertEquals("Wikimedia Commons", PiPhotoSources.displayName("commons"))
+        assertEquals("Google Earth View", PiPhotoSources.displayName("earth_view"))
+        assertEquals("NASA", PiPhotoSources.displayName("nasa"))
+        assertEquals("Flickr", PiPhotoSources.displayName("flickr"))
+        assertEquals("Met museum", PiPhotoSources.displayName("met_museum"))
+        assertEquals("Other", PiPhotoSources.displayName(PiPhotoSources.idOf("")))
+    }
+
+    @Test
+    fun `the feed's sources are found and sorted by name`() {
+        val ids = PiPhotoSources.idsIn(fixturePhotos())
+        assertEquals(listOf("bing", "chromecast", "earth_view", "nasa", "commons"), ids)
+        // Sorted by the name shown (Wikimedia Commons comes last), not the id
+        val photos = listOf("nasa", "earth_view", "zebra", "commons").map { PiPhoto(source = it) }
+        assertEquals(listOf("earth_view", "nasa", "commons", "zebra"), PiPhotoSources.idsIn(photos))
+    }
+
+    @Test
+    fun `nothing off keeps everything, and an unseen source is on`() {
+        val photos = fixturePhotos() + PiPhoto(id = "new", source = "flickr")
+        assertEquals(photos.size, PiPhotoSources.filter(photos, emptySet()).size)
+        val off = PiPhotoSources.filter(photos, setOf("bing", "nasa"))
+        assertEquals(setOf("chromecast", "commons", "earth_view", "flickr"), off.map(PiPhotoSources::idOf).toSet())
+        assertEquals(50 - 15 - 5 + 1, off.size)
+    }
+
+    @Test
+    fun `a source with no id is other`() {
+        assertEquals("other", PiPhotoSources.idOf(PiPhoto(source = " ")))
+        assertEquals("bing", PiPhotoSources.idOf(PiPhoto(source = " Bing ")))
+    }
+
+    @Test
+    fun `the limiter picks evenly across the sources`() {
+        val photos =
+            List(100) { "bing" to it } + List(30) { "nasa" to it } + List(5) { "commons" to it }
+        val picked = PiPhotoLimiter.limit(photos, 60, Random(7)) { it.first }
+        assertEquals(30, picked.size) // one in three overall
+        val perSource = picked.groupBy { it.first }.mapValues { it.value.size }
+        assertEquals(5, perSource["commons"]) // all it has
+        // The other 25 split evenly: 12 and 13, whichever came first gets the odd one
+        assertEquals(25, perSource.getValue("bing") + perSource.getValue("nasa"))
+        assertTrue(perSource.getValue("bing") in 12..13 && perSource.getValue("nasa") in 12..13, perSource.toString())
+        assertEquals(30, picked.toSet().size)
+    }
+
+    @Test
+    fun `the limiter splits within one of equal when every source has plenty`() {
+        val photos = listOf("a", "b", "c").flatMap { s -> List(50) { s to it } }
+        val counts = PiPhotoLimiter.limit(photos, 40, Random(3)) { it.first }.groupBy { it.first }.mapValues { it.value.size }
+        assertEquals(20, counts.values.sum())
+        assertTrue(counts.values.all { it in 6..7 }, counts.toString())
+    }
+
+    @Test
+    fun `one source behaves as before`() {
+        val photos = List(1000) { "bing" to it }
+        assertEquals(15, PiPhotoLimiter.limit(photos, 30, Random(1)) { it.first }.size)
+        assertEquals(1000, PiPhotoLimiter.limit(photos, 0) { it.first }.size)
     }
 }

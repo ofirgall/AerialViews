@@ -50,6 +50,7 @@ object KotprefMixStore : MixStore {
         when (key) {
             MixScenes.PANEL_SCENES_KEY -> PanelPrefs.scenes
             MixScenes.PI_SCENES_KEY -> PiPhotosPrefs.scene
+            MixScenes.PI_SOURCES_OFF_KEY -> PiPhotosPrefs.sourcesOff
             VideoSource.APPLE.sceneKey -> AppleVideoPrefs.scene
             VideoSource.AMAZON.sceneKey -> AmazonVideoPrefs.scene
             VideoSource.COMM1.sceneKey -> Comm1VideoPrefs.scene

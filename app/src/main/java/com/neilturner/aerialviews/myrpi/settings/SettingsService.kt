@@ -108,8 +108,12 @@ class SettingsService(
 
             Kind.STRING_SET -> {
                 val items = if (raw.isEmpty()) emptyList() else raw.split(separator)
-                val unknown = items.firstOrNull { it !in setting.elements }
-                if (unknown != null) {
+                val pattern = setting.elementPattern
+                val unknown =
+                    items.firstOrNull { if (pattern != null) !pattern.matches(it) else it !in setting.elements }
+                if (unknown != null && pattern != null) {
+                    Parsed.Bad("'$unknown' is not a source id (1 to 32 of a-z, 0-9 and _)")
+                } else if (unknown != null) {
                     Parsed.Bad("'$unknown' is not one of ${setting.elements.sorted().joinToString(", ")}")
                 } else {
                     Parsed.Ok(items.toSet())

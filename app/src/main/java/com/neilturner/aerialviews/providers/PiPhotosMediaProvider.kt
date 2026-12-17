@@ -10,6 +10,7 @@ import com.neilturner.aerialviews.models.videos.AerialMedia
 import com.neilturner.aerialviews.models.videos.AerialMediaMetadata
 import com.neilturner.aerialviews.myrpi.photos.PiPhotoLoader
 import com.neilturner.aerialviews.myrpi.photos.PiPhotoScenes
+import com.neilturner.aerialviews.myrpi.photos.PiPhotoSources
 import com.neilturner.aerialviews.myrpi.photos.PiPhotosPrefs
 import com.neilturner.aerialviews.myrpi.photos.PiPhotosStatus
 import okhttp3.OkHttpClient
@@ -37,15 +38,20 @@ class PiPhotosMediaProvider(
     override suspend fun fetch(): ProviderFetchResult {
         val result = loader.load(prefs.url)
         PiPhotosStatus.update(result.reachable, result.photos.size, result.photos)
-        val photos = PiPhotoScenes.filter(result.photos, prefs.scene)
-        Timber.i("Pi photos: ${result.photos.size} in feed, ${photos.size} in the chosen scenes")
+        val photos = PiPhotoScenes.filter(PiPhotoSources.filter(result.photos, prefs.sourcesOff), prefs.scene)
+        Timber.i("Pi photos: ${result.photos.size} in feed, ${photos.size} in the chosen sources and scenes")
         val media =
             photos.map {
                 AerialMedia(
                     it.url.trim().toUri(),
                     type = AerialMediaType.IMAGE,
                     source = AerialMediaSource.PI_PHOTOS,
-                    metadata = AerialMediaMetadata(title = it.title.trim(), sourceLine = it.sourceLine),
+                    metadata =
+                        AerialMediaMetadata(
+                            title = it.title.trim(),
+                            sourceLine = it.sourceLine,
+                            photoSourceId = PiPhotoSources.idOf(it),
+                        ),
                 )
             }
         return ProviderFetchResult.Success(media = media, summary = "")
