@@ -66,13 +66,63 @@ internal class MixPrefsTest {
         assertEquals(true, store.bools["comm2_videos_enabled"])
     }
 
+    private val ids = listOf("bing", "commons", "nasa")
+
+    private fun photos(vararg on: String): Set<PanelSource> = on.map { PanelSource.Photo(it) }.toSet()
+
     @Test
-    fun `pi photos follow their own switch`() {
-        assertFalse(PanelSource.PI_PHOTOS in prefs.sourcesOn())
-        prefs.saveSources(setOf(PanelSource.PI_PHOTOS, PanelSource.AMAZON))
+    fun `photo sources are all on once the master switch is on and nothing is switched off`() {
+        assertEquals(emptySet<String>(), prefs.photoSourcesOn(ids)) // master off by default
+        store.bools["pi_photos_enabled"] = true
+        assertEquals(ids.toSet(), prefs.photoSourcesOn(ids))
+        assertEquals(photos("bing", "commons", "nasa"), prefs.sourcesOn(ids) - PanelSource.videos.toSet())
+    }
+
+    @Test
+    fun `a source the tv hasn't seen is on`() {
+        store.bools["pi_photos_enabled"] = true
+        store.sets["pi_photos_sources_off"] = setOf("bing")
+        assertEquals(setOf("commons", "nasa", "flickr"), prefs.photoSourcesOn(ids + "flickr"))
+    }
+
+    @Test
+    fun `switching a photo source off saves it in the off list and keeps the master on`() {
+        store.bools["pi_photos_enabled"] = true
+        prefs.saveSources(PanelSource.videos.toSet() + photos("bing", "commons"), ids)
+        assertEquals(setOf("nasa"), store.sets["pi_photos_sources_off"])
         assertEquals(true, store.bools["pi_photos_enabled"])
-        assertEquals(false, store.bools["apple_videos_enabled"])
-        assertEquals(setOf(PanelSource.PI_PHOTOS, PanelSource.AMAZON), prefs.sourcesOn())
+        assertEquals(photos("bing", "commons"), prefs.sourcesOn(ids) - PanelSource.videos.toSet())
+    }
+
+    @Test
+    fun `all photo sources off turns the master off, and one on turns it on`() {
+        store.bools["pi_photos_enabled"] = true
+        prefs.saveSources(setOf(PanelSource.APPLE), ids)
+        assertEquals(false, store.bools["pi_photos_enabled"])
+        assertEquals(ids.toSet(), store.sets["pi_photos_sources_off"])
+        prefs.saveSources(setOf(PanelSource.APPLE, PanelSource.Photo("nasa")), ids)
+        assertEquals(true, store.bools["pi_photos_enabled"])
+        assertEquals(setOf("bing", "commons"), store.sets["pi_photos_sources_off"])
+    }
+
+    @Test
+    fun `a source missing from the feed keeps its saved choice`() {
+        store.bools["pi_photos_enabled"] = true
+        store.sets["pi_photos_sources_off"] = setOf("earth_view", "bing")
+        // The feed has no earth_view now; the user turns bing on and commons off
+        prefs.saveSources(PanelSource.videos.toSet() + photos("bing", "nasa"), ids)
+        assertEquals(setOf("earth_view", "commons"), store.sets["pi_photos_sources_off"])
+        // It comes back still off
+        assertEquals(setOf("bing", "nasa"), prefs.photoSourcesOn(ids + "earth_view"))
+    }
+
+    @Test
+    fun `saving before the feed is known leaves the photo choices alone`() {
+        store.bools["pi_photos_enabled"] = true
+        store.sets["pi_photos_sources_off"] = setOf("bing")
+        prefs.saveSources(setOf(PanelSource.APPLE))
+        assertEquals(true, store.bools["pi_photos_enabled"])
+        assertEquals(setOf("bing"), store.sets["pi_photos_sources_off"])
     }
 
     @Test
@@ -99,11 +149,12 @@ internal class MixPrefsTest {
     fun `choices round-trip through the preferences`() {
         val sources = setOf(PanelSource.AMAZON, PanelSource.COMMUNITY)
         val scenes = setOf(PanelScene.CITY, PanelScene.ABSTRACT)
-        prefs.saveSources(sources)
+        prefs.saveSources(sources, listOf("bing"))
         prefs.saveScenes(scenes)
         val state = MixPrefs(store).initialState()
         assertEquals(sources, state.sourcesOn)
         assertEquals(scenes, state.scenesOn)
+        assertEquals(false, store.bools["pi_photos_enabled"])
     }
 }
 
@@ -125,8 +176,10 @@ internal class MixCountsTest {
                 ),
             piPhotos =
                 listOf(
-                    PiPhoto(url = "http://pi/a.jpg", subjects = listOf("city")),
-                    PiPhoto(url = "http://pi/b.jpg", subjects = listOf("mountains")),
+                    PiPhoto(url = "http://pi/a.jpg", source = "bing", subjects = listOf("city")),
+                    PiPhoto(url = "http://pi/b.jpg", source = "bing", subjects = listOf("mountains")),
+                    PiPhoto(url = "http://pi/c.jpg", source = "nasa", subjects = listOf("space")),
+                    PiPhoto(url = "http://pi/d.jpg", source = "flickr_x", subjects = listOf("city")),
                 ),
             piReachable = true,
         )
@@ -138,7 +191,10 @@ internal class MixCountsTest {
         assertEquals(3, info.getValue(PanelSource.APPLE).count)
         assertEquals(1, info.getValue(PanelSource.AMAZON).count)
         assertEquals(1, info.getValue(PanelSource.COMMUNITY).count) // comm2's waterfall
-        assertEquals(2, info.getValue(PanelSource.PI_PHOTOS).count)
+        assertEquals(2, info.getValue(PanelSource.Photo("bing")).count)
+        assertEquals(0, info.getValue(PanelSource.Photo("nasa")).count)
+        assertEquals(1, info.getValue(PanelSource.Photo("flickr_x")).count)
+        assertEquals(3, info.getValue(PanelSource.PhotosPlaceholder).count)
 
         val day = tod + (VideoSource.APPLE to setOf("DAY"))
         assertEquals(2, MixCounts.sourceInfo(catalog, setOf(PanelScene.CITY, PanelScene.NATURE), day)[PanelSource.APPLE]?.count)
@@ -153,47 +209,52 @@ internal class MixCountsTest {
     @Test
     fun `city off removes city videos and photos everywhere`() {
         val scenes = setOf(PanelScene.NATURE, PanelScene.SEA, PanelScene.BEACH, PanelScene.SPACE, PanelScene.AERIAL)
-        val on = PanelSource.entries.toSet()
+        val on = PanelSource.videos.toSet() + PanelSource.Photo("bing")
         val city = ItemFacts(PanelSource.APPLE, "CITY")
         assertFalse(MixDecision.belongs(city, on, scenes))
         assertFalse(MixDecision.belongs(ItemFacts(PanelSource.AMAZON, "CITY"), on, scenes))
         assertFalse(
-            MixDecision.belongs(ItemFacts(PanelSource.PI_PHOTOS, piPhoto = PiPhoto(subjects = listOf("city", "landmarks"))), on, scenes),
+            MixDecision.belongs(
+                ItemFacts(PanelSource.Photo("bing"), piPhoto = PiPhoto(subjects = listOf("city", "landmarks"))),
+                on,
+                scenes,
+            ),
         )
-        assertTrue(MixDecision.belongs(ItemFacts(PanelSource.PI_PHOTOS, piPhoto = PiPhoto(subjects = listOf("mountains"))), on, scenes))
+        assertTrue(MixDecision.belongs(ItemFacts(PanelSource.Photo("bing"), piPhoto = PiPhoto(subjects = listOf("mountains"))), on, scenes))
         assertTrue(MixDecision.belongs(ItemFacts(PanelSource.APPLE, "COUNTRYSIDE"), on, scenes))
         val info = MixCounts.sourceInfo(catalog, scenes, tod)
         assertEquals(0, info.getValue(PanelSource.AMAZON).count)
-        assertEquals(1, info.getValue(PanelSource.PI_PHOTOS).count)
+        assertEquals(1, info.getValue(PanelSource.Photo("bing")).count)
     }
 
     @Test
     fun `nothing matches when every chosen source has nothing`() {
         val info = MixCounts.sourceInfo(catalog, setOf(PanelScene.SPACE), tod)
         assertTrue(MixCounts.nothingMatches(setOf(PanelSource.APPLE, PanelSource.AMAZON), info))
-        assertTrue(MixCounts.nothingMatches(PanelSource.entries.toSet(), info))
+        assertTrue(MixCounts.nothingMatches(PanelSource.videos.toSet() + PanelSource.Photo("bing"), info))
         assertFalse(MixCounts.nothingMatches(setOf(PanelSource.APPLE), MixCounts.sourceInfo(catalog, setOf(PanelScene.CITY), tod)))
     }
 
     @Test
     fun `an unknown count is never nothing`() {
-        val unknown = mapOf(PanelSource.APPLE to SourceInfo(null))
+        val unknown = mapOf<PanelSource, SourceInfo>(PanelSource.APPLE to SourceInfo(null))
         assertFalse(MixCounts.nothingMatches(setOf(PanelSource.APPLE), unknown))
     }
 
     @Test
     fun `an unreachable pi is unavailable and not counted as usable`() {
         val info = MixCounts.sourceInfo(catalog.copy(piReachable = false, piPhotos = emptyList()), setOf(PanelScene.CITY), tod)
-        assertFalse(info.getValue(PanelSource.PI_PHOTOS).available)
-        assertTrue(MixCounts.nothingMatches(setOf(PanelSource.PI_PHOTOS), info))
+        assertFalse(info.getValue(PanelSource.PhotosPlaceholder).available)
+        assertTrue(MixCounts.nothingMatches(setOf(PanelSource.PhotosPlaceholder), info))
     }
 
     @Test
     fun `counts stay unknown until the lists are loaded`() {
         val info = MixCounts.sourceInfo(MixCatalog(), setOf(PanelScene.CITY), tod)
         assertNull(info.getValue(PanelSource.APPLE).count)
-        assertNull(info.getValue(PanelSource.PI_PHOTOS).count)
-        assertTrue(info.getValue(PanelSource.PI_PHOTOS).available)
+        assertNull(info.getValue(PanelSource.PhotosPlaceholder).count)
+        assertTrue(info.getValue(PanelSource.PhotosPlaceholder).available)
+        assertFalse(info.keys.any { it is PanelSource.Photo })
     }
 }
 
@@ -218,7 +279,7 @@ internal class MixDecisionTest {
 
     @Test
     fun `source on joins without interrupting`() {
-        val on = setOf(PanelSource.APPLE, PanelSource.PI_PHOTOS)
+        val on = setOf(PanelSource.APPLE, PanelSource.Photo("bing"))
         assertEquals(PlaylistChange.Replace(false), MixDecision.change(10, apple, on, scenes))
     }
 
@@ -245,6 +306,21 @@ internal class MixDecisionTest {
     fun `an empty or failed playlist keeps the old one`() {
         assertEquals(PlaylistChange.Keep, MixDecision.change(0, apple, setOf(PanelSource.APPLE), scenes))
         assertEquals(PlaylistChange.Keep, MixDecision.change(null, apple, setOf(PanelSource.APPLE), scenes))
+    }
+
+    @Test
+    fun `a photo on screen is skipped when its source was switched off`() {
+        val nasa = ItemFacts(PanelSource.Photo("nasa"), piPhoto = PiPhoto(source = "nasa"))
+        val on = setOf(PanelSource.APPLE, PanelSource.Photo("bing"))
+        assertEquals(PlaylistChange.Replace(true), MixDecision.change(10, nasa, on, scenes))
+        assertEquals(PlaylistChange.Replace(false), MixDecision.change(10, nasa, on + PanelSource.Photo("nasa"), scenes))
+    }
+
+    @Test
+    fun `a photo the feed no longer has is kept while any photo source is on`() {
+        val unknown = ItemFacts(PanelSource.PhotosPlaceholder)
+        assertEquals(PlaylistChange.Replace(false), MixDecision.change(10, unknown, setOf(PanelSource.Photo("bing")), scenes))
+        assertEquals(PlaylistChange.Replace(true), MixDecision.change(10, unknown, setOf(PanelSource.APPLE), scenes))
     }
 
     @Test

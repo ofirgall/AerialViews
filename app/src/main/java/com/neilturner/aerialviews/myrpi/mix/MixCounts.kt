@@ -5,6 +5,7 @@ import com.neilturner.aerialviews.myrpi.panel.PanelSource
 import com.neilturner.aerialviews.myrpi.panel.SourceInfo
 import com.neilturner.aerialviews.myrpi.photos.PiPhoto
 import com.neilturner.aerialviews.myrpi.photos.PiPhotoScenes
+import com.neilturner.aerialviews.myrpi.photos.PiPhotoSources
 
 /** One video of a collection: its scene value (`SceneType` name) and time of day (`TimeOfDay` name). */
 data class CatalogVideo(
@@ -47,7 +48,7 @@ object MixCounts {
         timeOfDay: Map<VideoSource, Set<String>>,
     ): Map<PanelSource, SourceInfo> {
         val info = mutableMapOf<PanelSource, SourceInfo>()
-        for (source in listOf(PanelSource.APPLE, PanelSource.AMAZON, PanelSource.COMMUNITY)) {
+        for (source in PanelSource.videos) {
             val parts = VideoSource.of(source)
             val known = parts.filter { it in catalog.videos }
             val count =
@@ -59,11 +60,15 @@ object MixCounts {
             info[source] = SourceInfo(count = count)
         }
         val pi = catalog.piPhotos
-        info[PanelSource.PI_PHOTOS] =
-            SourceInfo(
-                count = pi?.let { PiPhotoScenes.filter(it, scenes.map(MixScenes::name).toSet()).size },
-                available = catalog.piReachable != false,
-            )
+        val piScenes = scenes.map(MixScenes::name).toSet()
+        val available = catalog.piReachable != false
+        val inScenes = pi?.let { PiPhotoScenes.filter(it, piScenes) }
+        for (id in PiPhotoSources.idsIn(pi.orEmpty())) {
+            info[PanelSource.Photo(id)] =
+                SourceInfo(count = inScenes?.count { PiPhotoSources.idOf(it) == id }, available = available)
+        }
+        // The single "Photos" card, for before the feed is loaded and for when it can't be
+        info[PanelSource.PhotosPlaceholder] = SourceInfo(count = inScenes?.size, available = available)
         return info
     }
 

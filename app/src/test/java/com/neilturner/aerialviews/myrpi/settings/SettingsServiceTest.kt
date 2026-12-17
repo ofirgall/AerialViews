@@ -228,3 +228,26 @@ internal class PanelScenesSettingTest {
         assertTrue(result is WriteResult.Rejected)
     }
 }
+
+@DisplayName("Settings over ADB: the photo sources")
+internal class PhotoSourcesSettingTest {
+    @Test
+    fun `pi_photos_sources_off takes source ids, also ones the app has not seen`() {
+        val store = FakeStore()
+        val ok = SettingsService(store).write("stringset_pi_photos_sources_off=bing|||nasa|||earth_view|||new_source_2")
+        assertTrue(ok is WriteResult.Saved)
+        assertEquals(setOf("bing", "nasa", "earth_view", "new_source_2"), store.all["pi_photos_sources_off"])
+        assertTrue(SettingsService(store).write("stringset_pi_photos_sources_off=") is WriteResult.Saved)
+        assertEquals(emptySet<String>(), store.all["pi_photos_sources_off"])
+    }
+
+    @Test
+    fun `pi_photos_sources_off rejects anything that is not a plain id`() {
+        for (bad in listOf("Bing", "a b", "a-b", "../x", "x".repeat(33), "bing|||BAD", "caf\u00e9")) {
+            val result = SettingsService(FakeStore()).write("stringset_pi_photos_sources_off=$bad")
+            assertTrue(result is WriteResult.Rejected, bad)
+        }
+        val max = "x".repeat(32)
+        assertTrue(SettingsService(FakeStore()).write("stringset_pi_photos_sources_off=$max") is WriteResult.Saved)
+    }
+}

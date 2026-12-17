@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,6 +25,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +56,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.neilturner.aerialviews.R
+import com.neilturner.aerialviews.myrpi.photos.PiPhotoSources
 import kotlinx.coroutines.flow.StateFlow
 
 private val PanelFont =
@@ -122,7 +127,7 @@ internal fun PanelSheetContent(
     Column(
         Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.55f)
+            .fillMaxHeight(0.74f)
             .background(
                 // Dark enough behind the top line already, so text stays readable over bright photos
                 Brush.verticalGradient(
@@ -173,16 +178,10 @@ internal fun PanelSheetContent(
         }
         Spacer(Modifier.height(16.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            for ((i, source) in PanelLayout.sources.withIndex()) {
-                SourceCard(
-                    source = source,
-                    on = source in state.sourcesOn,
-                    info = state.info(source),
-                    selected = sel.row == PanelLayout.ROW_SOURCES && sel.col == i,
-                )
-            }
-        }
+        CardRow(state, PanelLayout.videoSources, PanelLayout.ROW_VIDEOS)
+        Spacer(Modifier.height(16.dp))
+
+        CardRow(state, state.photoCards, PanelLayout.ROW_PHOTOS)
         Spacer(Modifier.height(16.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -226,6 +225,75 @@ private fun PanelButtonView(
     }
 }
 
+/** A row of source cards. A long photo row scrolls so the selected card is always on screen. */
+@Composable
+private fun CardRow(
+    state: PanelState,
+    cards: List<PanelSource>,
+    row: Int,
+) {
+    val listState = rememberLazyListState()
+    val selectedCol = if (state.selection.row == row) state.selection.col else -1
+    LaunchedEffect(selectedCol) {
+        if (selectedCol >= 0) listState.animateScrollToItem(selectedCol)
+    }
+    LazyRow(
+        state = listState,
+        // Room for the selected card's scale and outline
+        contentPadding = PaddingValues(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        itemsIndexed(cards) { i, source ->
+            SourceCard(
+                source = source,
+                on = source in state.sourcesOn,
+                info = state.info(source),
+                selected = i == selectedCol,
+            )
+        }
+    }
+}
+
+private data class CardLook(
+    @DrawableRes val icon: Int,
+    val name: String,
+    val unit: String,
+)
+
+private fun cardLook(source: PanelSource): CardLook =
+    when (source) {
+        PanelSource.APPLE -> {
+            CardLook(R.drawable.ic_panel_film, "Apple", "videos")
+        }
+
+        PanelSource.AMAZON -> {
+            CardLook(R.drawable.ic_panel_globe, "Amazon", "videos")
+        }
+
+        PanelSource.COMMUNITY -> {
+            CardLook(R.drawable.ic_panel_people, "Community", "videos")
+        }
+
+        PanelSource.PhotosPlaceholder -> {
+            CardLook(R.drawable.ic_panel_photo, "Photos", "photos")
+        }
+
+        is PanelSource.Photo -> {
+            val icon =
+                when (source.id) {
+                    "nasa" -> R.drawable.ic_panel_space
+                    "earth_view" -> R.drawable.ic_panel_aerial
+                    "chromecast" -> R.drawable.ic_panel_globe
+                    else -> R.drawable.ic_panel_photo
+                }
+            CardLook(icon, PiPhotoSources.displayName(source.id), "photos")
+        }
+
+        is PanelSource.Video -> {
+            CardLook(R.drawable.ic_panel_film, source.kind.name, "videos")
+        }
+    }
+
 @Composable
 private fun SourceCard(
     source: PanelSource,
@@ -233,17 +301,11 @@ private fun SourceCard(
     info: SourceInfo,
     selected: Boolean,
 ) {
-    val (icon, name, unit) =
-        when (source) {
-            PanelSource.APPLE -> Triple(R.drawable.ic_panel_film, "Apple", "videos")
-            PanelSource.AMAZON -> Triple(R.drawable.ic_panel_globe, "Amazon", "videos")
-            PanelSource.COMMUNITY -> Triple(R.drawable.ic_panel_people, "Community", "videos")
-            PanelSource.PI_PHOTOS -> Triple(R.drawable.ic_panel_photo, "My photos", "photos")
-        }
+    val (icon, name, unit) = cardLook(source)
     val count =
         when {
             !info.available -> PanelState.MSG_NOT_AVAILABLE
-            info.count == null -> ""
+            info.count == null -> if (source == PanelSource.PhotosPlaceholder) "Loading" else ""
             else -> "${info.count} $unit"
         }
     val bright = on && info.available
@@ -262,7 +324,13 @@ private fun SourceCard(
             ) {
                 PanelIcon(icon, 30)
                 Column {
-                    Text(name, style = panelText(17, FontWeight.SemiBold), maxLines = 1)
+                    // "Google Chromecast" and "Wikimedia Commons" need a smaller size to fit
+                    Text(
+                        name,
+                        style = panelText(if (name.length > 14) 14 else 17, FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Text(count, style = panelText(13, FontWeight.Normal, 0.75f), maxLines = 1)
                 }
             }
@@ -365,13 +433,18 @@ private fun PanelPreview() {
             state =
                 PanelState(
                     open = true,
-                    selection = PanelSelection(PanelLayout.ROW_SOURCES, 1),
-                    sourcesOn = setOf(PanelSource.APPLE, PanelSource.PI_PHOTOS),
+                    selection = PanelSelection(PanelLayout.ROW_PHOTOS, 1),
+                    photoIds = listOf("bing", "chromecast", "commons", "earth_view", "nasa"),
+                    sourcesOn = setOf(PanelSource.APPLE, PanelSource.Photo("bing"), PanelSource.Photo("nasa")),
                     sourceInfo =
                         mapOf(
                             PanelSource.APPLE to SourceInfo(139),
                             PanelSource.AMAZON to SourceInfo(null, available = false),
-                            PanelSource.PI_PHOTOS to SourceInfo(50),
+                            PanelSource.Photo("bing") to SourceInfo(15),
+                            PanelSource.Photo("chromecast") to SourceInfo(5),
+                            PanelSource.Photo("commons") to SourceInfo(15),
+                            PanelSource.Photo("earth_view") to SourceInfo(10),
+                            PanelSource.Photo("nasa") to SourceInfo(5),
                         ),
                     message = PanelState.MSG_ONE_SOURCE,
                 ),

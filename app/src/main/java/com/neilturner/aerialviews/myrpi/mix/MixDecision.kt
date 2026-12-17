@@ -35,8 +35,14 @@ object MixDecision {
         scenesOn: Set<PanelScene>,
     ): Boolean {
         val source = item.source ?: return true
+        if (source == PanelSource.PhotosPlaceholder) {
+            // A photo whose source isn't known: it belongs while any photo source is on
+            if (sourcesOn.none { it is PanelSource.Photo }) return false
+            val photo = item.piPhoto ?: return true
+            return PiPhotoScenes.matches(photo, scenesOn.map(MixScenes::name).toSet())
+        }
         if (source !in sourcesOn) return false
-        if (source == PanelSource.PI_PHOTOS) {
+        if (source is PanelSource.Photo) {
             val photo = item.piPhoto ?: return true
             return PiPhotoScenes.matches(photo, scenesOn.map(MixScenes::name).toSet())
         }

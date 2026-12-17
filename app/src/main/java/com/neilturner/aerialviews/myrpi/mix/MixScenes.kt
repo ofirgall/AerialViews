@@ -37,6 +37,7 @@ enum class VideoSource(
 object MixScenes {
     const val PI_SCENES_KEY = "pi_photos_scene_type"
     const val PI_ENABLED_KEY = "pi_photos_enabled"
+    const val PI_SOURCES_OFF_KEY = "pi_photos_sources_off"
     const val PANEL_SCENES_KEY = "panel_scenes"
 
     /** Panel scene, as the lowercase name used in `panel_scenes` and `pi_photos_scene_type`. */

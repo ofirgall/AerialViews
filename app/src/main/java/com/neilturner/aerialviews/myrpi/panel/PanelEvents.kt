@@ -22,6 +22,15 @@ sealed interface PanelEvent {
         val info: Map<PanelSource, SourceInfo>,
     ) : PanelEvent
 
+    /**
+     * The feed's photo sources ([ids], sorted by name) and which of them are [on]. Replaces the photo
+     * cards; the video sources are untouched. Empty [ids]: feed not loaded or Pi not reachable.
+     */
+    data class PhotoSourcesLoaded(
+        val ids: List<String>,
+        val on: Set<String>,
+    ) : PanelEvent
+
     /** The screensaver paused or resumed, or a new item started (which always plays). */
     data class PlaybackPaused(
         val paused: Boolean,
