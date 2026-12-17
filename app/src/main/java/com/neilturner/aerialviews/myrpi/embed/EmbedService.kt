@@ -116,6 +116,7 @@ class EmbedService : Service() {
             val layer = PanelLayer(store, router)
             val newController = ScreenController(themed)
             controller = newController
+            newController.setEmbeddedOverlaysShown(false)
             panelLayer = layer
             val view = newController.view
             root = view
@@ -154,6 +155,8 @@ class EmbedService : Service() {
 
         fun setRowsHidden(hidden: Boolean) {
             gate?.setRowsHidden(hidden)
+            // The clock and other overlays would sit on the launcher's own clock while the rows show
+            controller?.setEmbeddedOverlaysShown(hidden)
         }
 
         /** Stops the player, frees the decoder, and drops every reference. Safe to call twice. */

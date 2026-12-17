@@ -937,6 +937,17 @@ class ScreenController(
     private var panelStore: PanelStore? = null
     private var removePanelListener: (() -> Unit)? = null
 
+    // myrpi: behind the launcher's rows, upstream's "Loading" text never shows, and its overlays
+    // (the clock) only show once the rows are gone
+    fun setEmbeddedOverlaysShown(shown: Boolean) {
+        loadingContainer.visibility = View.GONE
+        overlayViewBinding.layout
+            .animate()
+            .alpha(if (shown) 1f else 0f)
+            .setDuration(if (shown) EMBEDDED_OVERLAY_FADE_IN else 0L)
+            .start()
+    }
+
     fun attachPanelStore(store: PanelStore) {
         mix?.stop()
         mix = MixController(context, store, mixHost).also { it.start() }
@@ -1729,6 +1740,7 @@ class ScreenController(
 
     companion object {
         const val LOADING_FADE_OUT: Long = 300 // Fade out loading text
+        const val EMBEDDED_OVERLAY_FADE_IN: Long = 400 // myrpi: overlays once the launcher's rows are gone
         const val LOADING_DELAY: Long = 300 // Delay before fading out loading view
         const val ERROR_DELAY: Long = 1000 // Delay before loading next item, after error
         const val CACHE_RESUME_DELAY: Long = 300 // Delay before starting playback when restoring from cache
