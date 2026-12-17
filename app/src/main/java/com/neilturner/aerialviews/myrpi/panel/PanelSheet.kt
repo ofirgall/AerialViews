@@ -1,14 +1,9 @@
 package com.neilturner.aerialviews.myrpi.panel
 
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,9 +26,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,27 +53,32 @@ import com.neilturner.aerialviews.R
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
 import com.neilturner.aerialviews.myrpi.photos.PiPhotoSources
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
-private val PanelFont =
+internal val PanelFont =
     FontFamily(
         Font(R.font.googlesans_regular, FontWeight.Normal),
         Font(R.font.googlesans_medium, FontWeight.Medium),
         Font(R.font.googlesans_semibold, FontWeight.SemiBold),
     )
 
-private val OnFill = Color.White.copy(alpha = 0.20f)
-private val OffFill = Color.White.copy(alpha = 0.07f)
-private const val OFF_CONTENT_ALPHA = 0.45f
+internal val OnFill = Color.White.copy(alpha = 0.20f)
+internal val OffFill = Color.White.copy(alpha = 0.07f)
+internal const val OFF_CONTENT_ALPHA = 0.45f
 private const val SELECTED_SCALE = 1.06f
-private const val SELECT_MS = 120
+internal const val SELECT_MS = 120
 private const val ENTER_MS = 250
 private const val EXIT_MS = 200
 private val CARD_WIDTH = 200.dp
 
 /**
- * The panel as the ComposeView draws it: collects the state once and shows the sheet while
- * `state.open`. [onClosed] is called when the exit animation has finished, so the host can hide
- * the view completely.
+ * The panel as the ComposeView draws it: two surfaces, the bar (with Sources under it) and the right
+ * side panel (Settings), of which at most one is on screen. Each slides with a `graphicsLayer`
+ * translation only, read in the draw phase: the bar down and away, the side panel out to the right.
+ * A surface that has to enter waits until the other has left. [onClosed] is called when nothing is
+ * shown any more, so the host can hide the view completely.
  */
 @Composable
 fun PanelOverlay(
@@ -85,35 +86,79 @@ fun PanelOverlay(
     nowPlaying: StateFlow<String>,
     onClosed: () -> Unit,
 ) {
-    val visible = remember { MutableTransitionState(false) }
-    val open by state.collectOpen()
-    visible.targetState = open
-    LaunchedEffect(visible) {
-        snapshotFlow { visible.isIdle && !visible.currentState }.collect { if (it) onClosed() }
+    val wanted by remember(state) {
+        state.map { Wanted(it.open && it.surface == PanelSurface.BAR, it.open && it.surface == PanelSurface.SIDE) }.distinctUntilChanged()
+    }.collectAsState(state.value.let { Wanted(it.open && it.surface == PanelSurface.BAR, it.open && it.surface == PanelSurface.SIDE) })
+    val bar = remember { Slide() }
+    val side = remember { Slide() }
+    SlideEffect(bar, wanted.bar, side)
+    SlideEffect(side, wanted.side, bar)
+    LaunchedEffect(bar, side) {
+        snapshotFlow { !bar.shown && !side.shown && !wanted.bar && !wanted.side }.collect { if (it) onClosed() }
     }
-    AnimatedVisibility(
-        visibleState = visible,
-        enter = slideInVertically(tween(ENTER_MS)) { it / 3 } + fadeIn(tween(ENTER_MS)),
-        exit = slideOutVertically(tween(EXIT_MS)) { it / 3 } + fadeOut(tween(EXIT_MS)),
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            PanelSheet(state, nowPlaying)
+    Box(Modifier.fillMaxSize()) {
+        if (bar.shown) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = bar.fraction.value * size.height },
+            ) {
+                PanelBar(state, nowPlaying)
+            }
+        }
+        if (side.shown) {
+            Box(
+                Modifier.align(Alignment.CenterEnd).graphicsLayer { translationX = side.fraction.value * size.width },
+            ) {
+                SettingsPanel(state)
+            }
         }
     }
 }
 
-@Composable
-private fun StateFlow<PanelState>.collectOpen(): State<Boolean> {
-    val full = collectAsState()
-    return remember { derivedStateOf { full.value.open } }
+private data class Wanted(
+    val bar: Boolean,
+    val side: Boolean,
+)
+
+/** One surface's slide: [fraction] 0 is in place and 1 is off screen; [shown] is false once it has left (so it isn't composed). */
+private class Slide {
+    val fraction = Animatable(1f)
+    var shown by mutableStateOf(false)
 }
 
 @Composable
-private fun PanelSheet(
+private fun SlideEffect(
+    slide: Slide,
+    visible: Boolean,
+    other: Slide,
+) {
+    LaunchedEffect(visible) {
+        if (visible) {
+            snapshotFlow { !other.shown }.first { it }
+            slide.shown = true
+            slide.fraction.animateTo(0f, tween(ENTER_MS))
+        } else {
+            slide.fraction.animateTo(1f, tween(EXIT_MS))
+            slide.shown = false
+        }
+    }
+}
+
+/** The state as drawn: key presses only change the timing fields, which are blanked so they don't recompose the panel. */
+@Composable
+internal fun StateFlow<PanelState>.collectDrawn(): State<PanelState> {
+    val flow = this
+    return remember(
+        flow,
+    ) { flow.map { it.copy(lastInputAt = 0L, lastStepAt = null, lastMoveAt = null, resume = null) }.distinctUntilChanged() }
+        .collectAsState(flow.value)
+}
+
+@Composable
+private fun PanelBar(
     stateFlow: StateFlow<PanelState>,
     nowPlayingFlow: StateFlow<String>,
 ) {
-    val state by stateFlow.collectAsState()
+    val state by stateFlow.collectDrawn()
     val nowPlaying by nowPlayingFlow.collectAsState()
     PanelSheetContent(state, nowPlaying)
 }
@@ -185,8 +230,11 @@ internal fun PanelSheetContent(
 
         when (state.page) {
             PanelPage.BAR -> Unit
+
             PanelPage.SOURCES -> SourcesPage(state)
-            PanelPage.SETTINGS_LIST, PanelPage.SETTINGS_PAGE -> SettingsPlaceholder(state)
+
+            // Settings is the side panel; the bar is sliding out
+            PanelPage.SETTINGS_LIST, PanelPage.SETTINGS_PAGE -> Unit
         }
 
         // A fixed-height line, so a message appearing doesn't move the rows
@@ -215,63 +263,6 @@ private fun SourcesPage(state: PanelState) {
                 on = scene in state.scenesOn,
                 selected = sel.row == PanelLayout.ROW_SCENES && sel.col == i,
             )
-        }
-    }
-}
-
-private val ENTRY_HEIGHT = 34.dp
-private val LIST_WIDTH = 560.dp
-
-/**
- * Stand-in until the side panel is drawn (task 2.2): the category list or the open category's rows,
- * in the bottom sheet, with no scrolling since a page has at most [AppearanceSettings.MAX_ROWS] rows.
- */
-@Composable
-private fun SettingsPlaceholder(state: PanelState) {
-    Spacer(Modifier.height(12.dp))
-    Column(Modifier.width(LIST_WIDTH).height(ENTRY_HEIGHT * AppearanceSettings.MAX_ROWS)) {
-        if (state.page == PanelPage.SETTINGS_LIST) {
-            for ((i, category) in AppearanceSettings.categories.withIndex()) {
-                val summary = AppearanceSettings.summary(category, state::stepped, state::toggled)
-                SettingRow(category.title, summary, state.category == i)
-            }
-        } else {
-            for ((i, setting) in state.categoryRows.withIndex()) {
-                val (label, value) =
-                    when (setting) {
-                        is AppearanceSettings.Stepped -> setting.label to setting.label(state.stepped(setting))
-                        is AppearanceSettings.Toggle -> setting.label to if (state.toggled(setting)) "On" else "Off"
-                        else -> "" to ""
-                    }
-                SettingRow(label, value, state.settingsRow == i)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingRow(
-    label: String,
-    value: String,
-    selected: Boolean,
-) {
-    Selectable(
-        selected = selected,
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth().height(ENTRY_HEIGHT),
-        fill = if (selected) OnFill else Color.Transparent,
-        scaleOnSelect = false,
-    ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = panelText(16, FontWeight.Medium), maxLines = 1)
-            Text(
-                " " + ".".repeat(60),
-                modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
-                style = panelText(12, FontWeight.Normal, 0.25f),
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
-            )
-            Text(if (selected) "\u2039  $value  \u203A" else value, style = panelText(16, FontWeight.SemiBold), maxLines = 1)
         }
     }
 }
@@ -474,7 +465,7 @@ private fun Selectable(
 }
 
 @Composable
-private fun PanelIcon(
+internal fun PanelIcon(
     @DrawableRes id: Int,
     size: Int,
     modifier: Modifier = Modifier,
@@ -488,7 +479,7 @@ private fun PanelIcon(
     )
 }
 
-private fun panelText(
+internal fun panelText(
     sizeSp: Int,
     weight: FontWeight,
     alpha: Float = 1f,

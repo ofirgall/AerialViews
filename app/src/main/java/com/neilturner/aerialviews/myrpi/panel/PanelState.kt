@@ -180,6 +180,32 @@ data class PanelState(
     val surface: PanelSurface
         get() = if (page == PanelPage.SETTINGS_LIST || page == PanelPage.SETTINGS_PAGE) PanelSurface.SIDE else PanelSurface.BAR
 
+    /**
+     * True for a row whose setting has no effect right now, so the page draws it faint (it stays focusable): the Clock page's
+     * rows when the clock is Off, and the fade's height when the fade is Off.
+     */
+    fun dimmed(setting: Any): Boolean =
+        when {
+            setting === AppearanceSettings.CLOCK_SIZE -> {
+                false
+            }
+
+            AppearanceSettings.categories
+                .first { it.id == "clock" }
+                .settings
+                .any { it === setting } -> {
+                stepped(AppearanceSettings.CLOCK_SIZE) == "off"
+            }
+
+            setting === AppearanceSettings.FADE_HEIGHT -> {
+                stepped(AppearanceSettings.FADE_STRENGTH) == "off"
+            }
+
+            else -> {
+                false
+            }
+        }
+
     /** The rows of the open category page. */
     val categoryRows: List<Any> get() = AppearanceSettings.categories[category].settings
 
