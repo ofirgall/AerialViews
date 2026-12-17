@@ -56,6 +56,8 @@ object DescriptionPrefs : KotprefModel() {
 
         override fun hasKey(key: String): Boolean = prefs.contains(key)
 
+        override fun getString(key: String): String? = runCatching { prefs.getString(key, null) }.getOrNull()
+
         override fun apply(
             puts: Map<String, String>,
             removes: Set<String>,

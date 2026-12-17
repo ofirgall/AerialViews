@@ -52,7 +52,6 @@ import com.neilturner.aerialviews.models.videos.AerialMedia
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceStore
 import com.neilturner.aerialviews.myrpi.appearance.SharedPrefsAppearanceStore
-import com.neilturner.aerialviews.myrpi.appearance.SizeStep
 import com.neilturner.aerialviews.ui.overlays.utils.ClockFormatter
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
@@ -123,9 +122,9 @@ class DescriptionLayer(
             fadeInMillis = { InfoLook.fadeMillis(GeneralPrefs.mediaFadeInDuration, InfoLook.DIP_IN_DEFAULT_MS) },
         )
 
-    fun isEnabled(part: InfoPart): Boolean = sizeOf(part) != SizeStep.OFF
+    fun isEnabled(part: InfoPart): Boolean = sizeOf(part) > 0f
 
-    private fun sizeOf(part: InfoPart): SizeStep =
+    private fun sizeOf(part: InfoPart): Float =
         when (part) {
             InfoPart.TITLE -> look.title
             InfoPart.DESCRIPTION -> look.text
@@ -179,7 +178,7 @@ class DescriptionLayer(
             if (!value) {
                 "off"
             } else if (now == "off") {
-                "m"
+                setting.default
             } else {
                 now
             },
@@ -287,16 +286,17 @@ class DescriptionLayer(
                             InfoLook.previewText(target.title, InfoLook.SAMPLE_TITLE, samples),
                             DescriptionModel.MAX_TITLE,
                             look.title,
+                            InfoLook.TITLE_SP,
                         ),
                     ),
-                    look.title != SizeStep.OFF,
+                    look.title > 0f,
                     gate,
                     epoch,
                     TextStyle(
                         color = Color.White,
                         fontFamily = font,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = InfoLook.sp(InfoLook.TITLE_SP, look.title).sp,
+                        fontSize = look.title.sp,
                         shadow = shadow,
                     ),
                     2,
@@ -307,15 +307,16 @@ class DescriptionLayer(
                             InfoLook.previewText(target.description, InfoLook.SAMPLE_DESCRIPTION, samples),
                             DescriptionModel.MAX_DESCRIPTION,
                             look.text,
+                            InfoLook.DESCRIPTION_SP,
                         ),
                     ),
-                    look.text != SizeStep.OFF,
+                    look.text > 0f,
                     gate,
                     epoch,
                     TextStyle(
                         color = Color.White.copy(alpha = 0.92f),
                         fontFamily = font,
-                        fontSize = InfoLook.sp(InfoLook.DESCRIPTION_SP, look.text).sp,
+                        fontSize = look.text.sp,
                         shadow = shadow,
                     ),
                     2,
@@ -334,6 +335,7 @@ class DescriptionLayer(
                             InfoLook.previewText(target.source, InfoLook.SAMPLE_SOURCE, samples),
                             DescriptionModel.MAX_SOURCE,
                             look.source,
+                            InfoLook.SOURCE_SP,
                         ),
                         InfoLook.previewText(target.scene, InfoLook.SAMPLE_SCENE, samples),
                         look.source,
@@ -353,7 +355,7 @@ class DescriptionLayer(
                 )
             }
 
-            if (look.clock != SizeStep.OFF) {
+            if (look.clock > 0f) {
                 ClockText(
                     look,
                     Modifier.align(clockAlignment(look.clockCorner)).graphicsLayer {
@@ -404,7 +406,7 @@ class DescriptionLayer(
                     color = Color.White,
                     fontFamily = fontOf(look.clockFont),
                     fontWeight = FontWeight(weight),
-                    fontSize = InfoLook.sp(InfoLook.CLOCK_SP, look.clock).sp,
+                    fontSize = look.clock.sp,
                     shadow = shadowOf(look.clockShadow),
                 ),
             maxLines = 1,

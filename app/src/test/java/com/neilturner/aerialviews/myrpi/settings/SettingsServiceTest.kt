@@ -101,7 +101,7 @@ internal class SettingsServiceTest {
             string_apple_videos_count=20
             bool_pi_photos_enabled=true
             string_pi_photos_url=https\://photos.example.org/launcher.json
-            string_description_title_size=l
+            string_description_title_size=42.5
             string_slot_top_right1=CLOCK
             stringset_comm2_videos_scene_type=
             """.trimIndent()
@@ -258,10 +258,15 @@ internal class PanelScenesSettingTest {
     @Test
     fun `the three info sizes are accepted and the old switches are not`() {
         val store = FakeStore()
-        val text = "string_description_title_size=off\nstring_description_text_size=m\nstring_description_source_size=l"
+        val text = "string_description_title_size=off\nstring_description_text_size=18\nstring_description_source_size=12.5"
         assertEquals(WriteResult.Saved(3), SettingsService(store).write(text))
         assertEquals("off", store.all["description_title_size"])
-        assertEquals("l", store.all["description_source_size"])
+        assertEquals("12.5", store.all["description_source_size"])
+        for (old in listOf("m", "soft")) {
+            assertTrue(SettingsService(FakeStore()).write("string_description_text_size=$old") is WriteResult.Rejected)
+        }
+        assertTrue(SettingsService(FakeStore()).write("string_description_shadow=soft") is WriteResult.Rejected)
+        assertTrue(SettingsService(FakeStore()).write("string_description_shadow=50") is WriteResult.Saved)
         assertTrue(SettingsService(FakeStore()).write("bool_description_title_enabled=false") is WriteResult.Rejected)
         assertTrue(SettingsService(FakeStore()).write("bool_description_view_enabled=false") is WriteResult.Rejected)
     }

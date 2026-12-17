@@ -56,24 +56,57 @@ object AppearanceSettings {
         val default: Boolean,
     )
 
-    private val sizes = listOf(Choice("off", "Off"), Choice("s", "Small"), Choice("m", "Medium"), Choice("l", "Large"))
-    private val shadows = listOf(Choice("off", "Off"), Choice("soft", "Soft"), Choice("strong", "Strong"))
+    /** A number as it is stored: whole numbers without ".0" ("34"), halves as "34.5". */
+    fun num(x: Double): String = if (x == Math.floor(x)) x.toLong().toString() else x.toString()
+
+    /** Sizes in half-sp steps from [min] to [max], Off first. Stored as "off" or the number; labelled "34 sp". */
+    private fun sizes(
+        min: Int,
+        max: Int,
+    ): List<Choice> =
+        listOf(Choice("off", "Off")) +
+            (min * 2..max * 2).map { Choice(num(it / 2.0), "${num(it / 2.0)} sp") }
+
+    /** 5 to 100 in fives, Off first (shadows); the stored value is the percentage. */
+    private val shadows = listOf(Choice("off", "Off")) + (5..100 step 5).map { Choice("$it", "$it%") }
     private val fonts = listOf(Choice("google_sans", "Google Sans"), Choice("open_sans", "Open Sans"))
 
     // Right is always more, so the opacity grows to the right
-    private val opacities = listOf("40", "55", "70", "85", "100").map { Choice(it, "$it%") }
+    private val opacities = (40..100 step 5).map { Choice("$it", "$it%") }
+
+    /** "45 s", "1 min", "1 min 5 s". */
+    fun durationLabel(seconds: Int): String {
+        val m = seconds / 60
+        val s = seconds % 60
+        return when {
+            m == 0 -> "$s s"
+            s == 0 -> "$m min"
+            else -> "$m min $s s"
+        }
+    }
+
+    private fun seconds(range: IntProgression): List<Choice> = range.map { Choice("$it", durationLabel(it)) }
+
+    /** The sizes before the Appearance page (Medium), which the defaults keep. */
+    const val TITLE_DEFAULT_SP = 34f
+    const val DESCRIPTION_DEFAULT_SP = 18f
+    const val SOURCE_DEFAULT_SP = 13f
+    const val SCENE_DEFAULT_SP = 13f
+
+    /** Upstream's clock_size default. */
+    const val CLOCK_DEFAULT_SP = 18f
 
     // Info lines
-    val TITLE_SIZE = Stepped("description_title_size", "Title", sizes, "m", Control.SLIDER)
-    val TEXT_SIZE = Stepped("description_text_size", "Description", sizes, "m", Control.SLIDER)
-    val SOURCE_SIZE = Stepped("description_source_size", "Source", sizes, "m", Control.SLIDER)
-    val SCENE_SIZE = Stepped("description_scene_size", "Scene", sizes, "m", Control.SLIDER)
-    val INFO_SHADOW = Stepped("description_shadow", "Shadow", shadows, "soft", Control.SLIDER)
+    val TITLE_SIZE = Stepped("description_title_size", "Title", sizes(16, 60), num(TITLE_DEFAULT_SP.toDouble()), Control.SLIDER)
+    val TEXT_SIZE = Stepped("description_text_size", "Description", sizes(10, 32), num(DESCRIPTION_DEFAULT_SP.toDouble()), Control.SLIDER)
+    val SOURCE_SIZE = Stepped("description_source_size", "Source", sizes(8, 24), num(SOURCE_DEFAULT_SP.toDouble()), Control.SLIDER)
+    val SCENE_SIZE = Stepped("description_scene_size", "Scene", sizes(8, 24), num(SCENE_DEFAULT_SP.toDouble()), Control.SLIDER)
+    val INFO_SHADOW = Stepped("description_shadow", "Shadow", shadows, "50", Control.SLIDER)
     val INFO_FONT = Stepped("description_font", "Font", fonts, "google_sans", Control.CHOICE)
     val INFO_OPACITY = Stepped("description_opacity", "Opacity", opacities, "100", Control.SLIDER)
 
     // Clock (ours; upstream's slot clock stays off)
-    val CLOCK_SIZE = Stepped("clock_overlay_size", "Clock", sizes, "m", Control.SLIDER)
+    val CLOCK_SIZE = Stepped("clock_overlay_size", "Clock", sizes(10, 48), num(CLOCK_DEFAULT_SP.toDouble()), Control.SLIDER)
     val CLOCK_CORNER =
         Stepped(
             "clock_overlay_corner",
@@ -86,7 +119,7 @@ object AppearanceSettings {
     /** Upstream's own key and values (ClockType). DEFAULT follows the TV's setting and is accepted but not offered. */
     val CLOCK_FORMAT =
         Stepped("clock_format", "Format", listOf(Choice("HOUR_12", "12 hour"), Choice("HOUR_24", "24 hour")), "HOUR_12", Control.CHOICE)
-    val CLOCK_SHADOW = Stepped("clock_overlay_shadow", "Shadow", shadows, "soft", Control.SLIDER)
+    val CLOCK_SHADOW = Stepped("clock_overlay_shadow", "Shadow", shadows, "50", Control.SLIDER)
     val CLOCK_FONT = Stepped("clock_overlay_font", "Font", fonts, "google_sans", Control.CHOICE)
     val CLOCK_OPACITY = Stepped("clock_overlay_opacity", "Opacity", opacities, "100", Control.SLIDER)
 
@@ -95,53 +128,22 @@ object AppearanceSettings {
         Stepped(
             "bottom_fade_strength",
             "Fade",
-            listOf(Choice("off", "Off"), Choice("light", "Light"), Choice("medium", "Medium"), Choice("strong", "Strong")),
-            "medium",
+            (0..100 step 5).map { Choice("$it", if (it == 0) "Off" else "$it%") },
+            "60",
             Control.SLIDER,
         )
     val FADE_HEIGHT =
-        Stepped(
-            "bottom_fade_height",
-            "Height",
-            listOf(Choice("low", "Low"), Choice("medium", "Medium"), Choice("high", "High")),
-            "medium",
-            Control.SLIDER,
-        )
+        Stepped("bottom_fade_height", "Height", (10..70 step 5).map { Choice("$it", "$it%") }, "40", Control.SLIDER)
 
     // Timing: upstream's own keys, stored as strings of seconds
-    val PHOTO_TIME =
-        Stepped(
-            "slideshow_speed",
-            "Photo time",
-            listOf(
-                Choice("10", "10 s"),
-                Choice("15", "15 s"),
-                Choice("20", "20 s"),
-                Choice("30", "30 s"),
-                Choice("45", "45 s"),
-                Choice("60", "1 min"),
-                Choice("120", "2 min"),
-                Choice("180", "3 min"),
-                Choice("300", "5 min"),
-            ),
-            "30",
-            Control.SLIDER,
-        )
+    val PHOTO_TIME = Stepped("slideshow_speed", "Photo time", seconds(5..300 step 5), "30", Control.SLIDER)
 
     /** "0" is upstream's "no limit", and comes last so stepping right ends there. */
     val VIDEO_LIMIT =
         Stepped(
             "playback_max_video_length",
             "Longest video",
-            listOf(
-                Choice("30", "30 s"),
-                Choice("60", "1 min"),
-                Choice("120", "2 min"),
-                Choice("180", "3 min"),
-                Choice("300", "5 min"),
-                Choice("600", "10 min"),
-                Choice("0", "No limit"),
-            ),
+            seconds(10..600 step 10) + Choice("0", "No limit"),
             "0",
             Control.SLIDER,
         )
@@ -183,15 +185,15 @@ object AppearanceSettings {
         toggled: (Toggle) -> Boolean,
     ): String {
         fun label(s: Stepped) = s.label(stepped(s))
+
+        fun size(s: Stepped) = label(s).removeSuffix(" sp")
         return when (category.id) {
             "info" -> {
-                "Title ${label(TITLE_SIZE)} \u00b7 Description ${label(TEXT_SIZE)}"
+                "Title ${size(TITLE_SIZE)} \u00b7 Description ${size(TEXT_SIZE)}"
             }
 
             "clock" -> {
-                if (stepped(CLOCK_SIZE) ==
-                    "off"
-                ) {
+                if (stepped(CLOCK_SIZE) == "off") {
                     "Off"
                 } else {
                     "${label(CLOCK_SIZE)} \u00b7 ${label(CLOCK_CORNER)} \u00b7 ${label(CLOCK_FORMAT)}"
@@ -199,7 +201,7 @@ object AppearanceSettings {
             }
 
             "fade" -> {
-                if (stepped(FADE_STRENGTH) == "off") "Off" else "${label(FADE_STRENGTH)} \u00b7 ${label(FADE_HEIGHT)} height"
+                if (stepped(FADE_STRENGTH) == "0") "Off" else "${label(FADE_STRENGTH)} \u00b7 ${label(FADE_HEIGHT)} high"
             }
 
             "timing" -> {
@@ -228,25 +230,4 @@ interface AppearanceStore {
         setting: AppearanceSettings.Toggle,
         value: Boolean,
     )
-}
-
-/** Size steps: Medium is the size before the Appearance page; Small and Large scale it. */
-enum class SizeStep(
-    val factor: Float,
-) {
-    OFF(0f),
-    S(0.8f),
-    M(1f),
-    L(1.25f),
-    ;
-
-    companion object {
-        fun of(value: String): SizeStep =
-            when (value) {
-                "off" -> OFF
-                "s" -> S
-                "l" -> L
-                else -> M
-            }
-    }
 }

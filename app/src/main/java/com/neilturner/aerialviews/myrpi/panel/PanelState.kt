@@ -158,6 +158,8 @@ data class PanelState(
     val lastInputAt: Long = 0L,
     /** When a slider last stepped and when a selection last moved, for the throttle on held keys; null = not yet. */
     val lastStepAt: Long? = null,
+    /** When the current Left or Right hold began (its first, non-repeat press); the gap between steps shrinks with it. */
+    val holdStartAt: Long? = null,
     val lastMoveAt: Long? = null,
     /** Set by an idle close inside Sources or Settings; [PanelReducer] restores it on an open within [RESUME_MS]. */
     val resume: PanelResume? = null,
@@ -198,7 +200,7 @@ data class PanelState(
             }
 
             setting === AppearanceSettings.FADE_HEIGHT -> {
-                stepped(AppearanceSettings.FADE_STRENGTH) == "off"
+                stepped(AppearanceSettings.FADE_STRENGTH) == "0"
             }
 
             else -> {
@@ -233,8 +235,23 @@ data class PanelState(
         /** An idle close is undone by opening within this long. */
         const val RESUME_MS = 60_000L
 
-        /** Held Left or Right steps a slider at most every this many ms; held Up or Down moves every [MOVE_REPEAT_MS]. */
+        /** Held Left or Right steps a slider at most every this many ms at first; held Up or Down moves every [MOVE_REPEAT_MS]. */
         const val STEP_REPEAT_MS = 200L
+
+        /** Held for [HOLD_FAST_AFTER_MS], the gap between slider steps is [STEP_FAST_MS]; from [HOLD_FASTER_AFTER_MS], [STEP_FASTER_MS]. */
+        const val HOLD_FAST_AFTER_MS = 1_000L
+        const val HOLD_FASTER_AFTER_MS = 2_500L
+        const val STEP_FAST_MS = 100L
+        const val STEP_FASTER_MS = 50L
+
+        /** The least gap between slider steps of a key held for [heldMs]. */
+        fun stepGapMs(heldMs: Long): Long =
+            when {
+                heldMs >= HOLD_FASTER_AFTER_MS -> STEP_FASTER_MS
+                heldMs >= HOLD_FAST_AFTER_MS -> STEP_FAST_MS
+                else -> STEP_REPEAT_MS
+            }
+
         const val MOVE_REPEAT_MS = 120L
         const val MSG_ONE_SOURCE = "One source is needed"
         const val MSG_NOT_AVAILABLE = "Not available"

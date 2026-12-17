@@ -149,8 +149,18 @@ internal fun StateFlow<PanelState>.collectDrawn(): State<PanelState> {
     val flow = this
     return remember(
         flow,
-    ) { flow.map { it.copy(lastInputAt = 0L, lastStepAt = null, lastMoveAt = null, resume = null) }.distinctUntilChanged() }
-        .collectAsState(flow.value)
+    ) {
+        flow
+            .map {
+                it.copy(
+                    lastInputAt = 0L,
+                    lastStepAt = null,
+                    holdStartAt = null,
+                    lastMoveAt = null,
+                    resume = null,
+                )
+            }.distinctUntilChanged()
+    }.collectAsState(flow.value)
 }
 
 @Composable

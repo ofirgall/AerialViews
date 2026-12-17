@@ -55,9 +55,9 @@ class PanelStoreTest {
         var seenInStore: String? = null
         store.addEffectListener { if (it is PanelEffect.AppearanceChanged) seenInStore = fake.stepped[it.key] }
         openAppearance()
-        key(KEYCODE_DPAD_RIGHT) // Title: Medium to Large
-        assertEquals("l", fake.stepped["description_title_size"])
-        assertEquals("l", seenInStore)
+        key(KEYCODE_DPAD_RIGHT) // Title: 34 to 34.5
+        assertEquals("34.5", fake.stepped["description_title_size"])
+        assertEquals("34.5", seenInStore)
     }
 
     @Test
@@ -80,10 +80,10 @@ class PanelStoreTest {
     @Test
     fun `the stored values are read when the panel opens`() {
         store.bind(fake, null)
-        fake.stepped["clock_overlay_size"] = "l"
+        fake.stepped["clock_overlay_size"] = "22.5"
         fake.toggles["loop_until_skipped"] = true
         store.dispatch(PanelEvent.Open(0))
-        assertEquals("l", store.state.value.stepped(AppearanceSettings.CLOCK_SIZE))
+        assertEquals("22.5", store.state.value.stepped(AppearanceSettings.CLOCK_SIZE))
         assertTrue(store.state.value.toggled(AppearanceSettings.LOOP_VIDEO))
     }
 }

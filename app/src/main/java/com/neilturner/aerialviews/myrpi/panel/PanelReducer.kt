@@ -220,9 +220,19 @@ object PanelReducer {
                     is AppearanceSettings.Stepped -> {
                         val slider = setting.control == AppearanceSettings.Control.SLIDER
                         if (!slider && event.repeat) return PanelResult(s)
-                        if (!due(event, s.lastStepAt, PanelState.STEP_REPEAT_MS)) return PanelResult(s)
-                        val value = setting.step(s.stepped(setting), delta)
-                        if (value == s.stepped(setting)) PanelResult(s.copy(message = null)) else save(s, setting.key, value, event.now)
+                        // A first press steps at once and starts a hold; a repeat waits out a gap that shrinks with the hold
+                        val start = if (event.repeat) s.holdStartAt ?: event.now else event.now
+                        val gap = if (slider) PanelState.stepGapMs(event.now - start) else PanelState.STEP_REPEAT_MS
+                        if (!due(event, s.lastStepAt, gap)) return PanelResult(s.copy(holdStartAt = start))
+                        val held = s.copy(holdStartAt = start)
+                        val value = setting.step(held.stepped(setting), delta)
+                        if (value ==
+                            held.stepped(setting)
+                        ) {
+                            PanelResult(held.copy(message = null))
+                        } else {
+                            save(held, setting.key, value, event.now)
+                        }
                     }
 
                     is AppearanceSettings.Toggle -> {

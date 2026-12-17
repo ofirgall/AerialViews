@@ -108,25 +108,25 @@ class PanelKeyRouterTest {
     fun `the repeat count reaches the reducer as a repeat flag`() {
         val title = AppearanceSettings.TITLE_SIZE
         open()
-        // Settings, the Info page, the Title slider (Medium)
+        // Settings, the Info page, the Title slider (34 sp)
         for (k in listOf(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER)) {
             down(k)
             up(k)
         }
         now = 1_000
         down(KEYCODE_DPAD_LEFT) // first press: steps at once
-        assertEquals("s", store.state.value.stepped(title))
+        assertEquals("33.5", store.state.value.stepped(title))
         now = 1_050
         down(KEYCODE_DPAD_LEFT, 1) // repeat 50 ms later: held back
-        assertEquals("s", store.state.value.stepped(title))
+        assertEquals("33.5", store.state.value.stepped(title))
         now = 1_200
         down(KEYCODE_DPAD_LEFT, 2) // repeat 200 ms after the step
-        assertEquals("off", store.state.value.stepped(title))
+        assertEquals("33", store.state.value.stepped(title))
         // A second press 10 ms later is a new press, not a repeat, so it isn't throttled
         up(KEYCODE_DPAD_LEFT)
         now = 1_210
         down(KEYCODE_DPAD_RIGHT)
-        assertEquals("s", store.state.value.stepped(title))
+        assertEquals("33.5", store.state.value.stepped(title))
     }
 
     @Test

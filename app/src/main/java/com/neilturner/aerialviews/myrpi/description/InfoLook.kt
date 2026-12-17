@@ -3,18 +3,17 @@ package com.neilturner.aerialviews.myrpi.description
 import com.neilturner.aerialviews.models.enums.SceneType
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceStore
-import com.neilturner.aerialviews.myrpi.appearance.SizeStep
 
 /** What the description layer draws, read from the settings in one go. Plain data, no Compose. */
 data class Look(
-    val title: SizeStep,
-    val text: SizeStep,
-    val source: SizeStep,
-    val scene: SizeStep,
+    val title: Float,
+    val text: Float,
+    val source: Float,
+    val scene: Float,
     val infoShadow: String,
     val infoFont: String,
     val infoOpacity: Float,
-    val clock: SizeStep,
+    val clock: Float,
     val clockCorner: String,
     val clockFormat: String,
     val clockShadow: String,
@@ -26,14 +25,14 @@ data class Look(
     companion object {
         fun read(store: AppearanceStore): Look =
             Look(
-                title = SizeStep.of(store.get(AppearanceSettings.TITLE_SIZE)),
-                text = SizeStep.of(store.get(AppearanceSettings.TEXT_SIZE)),
-                source = SizeStep.of(store.get(AppearanceSettings.SOURCE_SIZE)),
-                scene = SizeStep.of(store.get(AppearanceSettings.SCENE_SIZE)),
+                title = InfoLook.sizeSp(store.get(AppearanceSettings.TITLE_SIZE)),
+                text = InfoLook.sizeSp(store.get(AppearanceSettings.TEXT_SIZE)),
+                source = InfoLook.sizeSp(store.get(AppearanceSettings.SOURCE_SIZE)),
+                scene = InfoLook.sizeSp(store.get(AppearanceSettings.SCENE_SIZE)),
                 infoShadow = store.get(AppearanceSettings.INFO_SHADOW),
                 infoFont = store.get(AppearanceSettings.INFO_FONT),
                 infoOpacity = InfoLook.opacity(store.get(AppearanceSettings.INFO_OPACITY)),
-                clock = SizeStep.of(store.get(AppearanceSettings.CLOCK_SIZE)),
+                clock = InfoLook.sizeSp(store.get(AppearanceSettings.CLOCK_SIZE)),
                 clockCorner = store.get(AppearanceSettings.CLOCK_CORNER),
                 clockFormat = store.get(AppearanceSettings.CLOCK_FORMAT),
                 clockShadow = store.get(AppearanceSettings.CLOCK_SHADOW),
@@ -54,13 +53,13 @@ data class ShadowSpec(
 
 /** The numbers behind the Appearance choices, kept apart from Compose so they can be tested. */
 object InfoLook {
-    const val TITLE_SP = 34f
-    const val DESCRIPTION_SP = 18f
-    const val SOURCE_SP = 13f
-    const val SCENE_SP = 13f
+    const val TITLE_SP = AppearanceSettings.TITLE_DEFAULT_SP
+    const val DESCRIPTION_SP = AppearanceSettings.DESCRIPTION_DEFAULT_SP
+    const val SOURCE_SP = AppearanceSettings.SOURCE_DEFAULT_SP
+    const val SCENE_SP = AppearanceSettings.SCENE_DEFAULT_SP
 
-    /** Upstream's clock_size default, which Medium keeps. */
-    const val CLOCK_SP = 18f
+    /** Upstream's clock_size default. */
+    const val CLOCK_SP = AppearanceSettings.CLOCK_DEFAULT_SP
 
     const val INFO_WIDTH_FRACTION = 0.6f
     const val START_PADDING_DP = 48f
@@ -69,18 +68,18 @@ object InfoLook {
     /** Gap kept between the info and a clock beside it. */
     const val CLOCK_GAP_DP = 24f
 
-    fun sp(
-        base: Float,
-        step: SizeStep,
-    ): Float = base * step.factor
+    /** A stored size ("34", "34.5") in sp; "off" (or anything unreadable) is 0, which draws nothing. */
+    fun sizeSp(value: String): Float = value.toFloatOrNull()?.takeIf { it > 0f } ?: 0f
 
-    /** Off draws no shadow; Soft is the one used before the Appearance page; Strong doubles the radius and darkens it. */
-    fun shadow(choice: String): ShadowSpec? =
-        when (choice) {
-            "off" -> null
-            "strong" -> ShadowSpec(alpha = 0.9f, radius = 16f, dy = 2f)
-            else -> ShadowSpec(alpha = 0.65f, radius = 8f, dy = 2f)
-        }
+    /**
+     * The shadow for a stored percentage `s` (5 to 100): none at "off", else alpha 0.4 + 0.5·s and
+     * radius 16·s, dropped 2 px. 50 is the old Soft and 100 the old Strong. Unreadable counts as 50.
+     */
+    fun shadow(choice: String): ShadowSpec? {
+        if (choice == "off") return null
+        val s = (choice.toIntOrNull()?.takeIf { it in 1..100 } ?: 50) / 100f
+        return ShadowSpec(alpha = 0.4f + 0.5f * s, radius = 16f * s, dy = 2f)
+    }
 
     /** A stored opacity ("70" is 70%) as an alpha; anything else is fully opaque. */
     fun opacity(choice: String): Float = choice.toIntOrNull()?.takeIf { it in 1..100 }?.let { it / 100f } ?: 1f
@@ -101,44 +100,41 @@ object InfoLook {
     fun sourceLine(
         source: String,
         scene: String,
-        sourceSize: SizeStep,
-        sceneSize: SizeStep,
+        sourceSp: Float,
+        sceneSp: Float,
     ): List<Segment> {
         val parts =
-            listOf(source to sp(SOURCE_SP, sourceSize), scene to sp(SCENE_SP, sceneSize))
+            listOf(source to sourceSp, scene to sceneSp)
                 .filter { (text, sp) -> text.isNotEmpty() && sp > 0f }
                 .map { (text, sp) -> Segment(text, sp) }
         return if (parts.size == 2) listOf(parts[0], Segment(SEPARATOR, parts[0].sp), parts[1]) else parts
     }
 
-    /** Share of the screen's height the bottom fade covers. */
-    fun fadeHeightFraction(choice: String): Float =
-        when (choice) {
-            "low" -> 0.25f
-            "high" -> 0.55f
-            else -> 0.40f
-        }
+    /** Share of the screen's height the bottom fade covers: the stored percentage (10 to 70). */
+    fun fadeHeightFraction(choice: String): Float = (choice.toIntOrNull()?.takeIf { it in 1..100 } ?: 40) / 100f
 
-    /** How dark the fade gets at the bottom edge; 0 draws nothing. */
-    fun fadeStrengthAlpha(choice: String): Float =
-        when (choice) {
-            "off" -> 0f
-            "light" -> 0.35f
-            "strong" -> 0.85f
-            else -> 0.6f
-        }
+    /** How dark the fade gets at the bottom edge, the stored percentage (0 to 100); 0 draws nothing. */
+    fun fadeStrengthAlpha(choice: String): Float = (choice.toIntOrNull()?.takeIf { it in 0..100 } ?: 60) / 100f
 
-    /** Longer text is cut earlier at bigger sizes so it still fits its lines; smaller sizes keep the usual limit. */
+    /**
+     * Longer text is cut earlier at bigger sizes so it still fits its lines; smaller sizes keep the
+     * usual limit. The factor is [sp] over the default size [baseSp].
+     */
     fun maxChars(
         base: Int,
-        step: SizeStep,
-    ): Int = if (step.factor > 1f) (base / step.factor).toInt() else base
+        sp: Float,
+        baseSp: Float,
+    ): Int {
+        val factor = sp / baseSp
+        return if (factor > 1f) (base / factor).toInt() else base
+    }
 
     fun fit(
         text: String,
         base: Int,
-        step: SizeStep,
-    ): String = DescriptionModel.shorten(text, maxChars(base, step))
+        sp: Float,
+        baseSp: Float,
+    ): String = DescriptionModel.shorten(text, maxChars(base, sp, baseSp))
 
     /** Rough width of the clock's text ("10:45 PM") at [sizeSp]. */
     fun clockWidthDp(sizeSp: Float): Float = sizeSp * 5.2f
@@ -152,12 +148,12 @@ object InfoLook {
     fun infoMaxWidthDp(
         screenWidthDp: Float,
         clockCorner: String,
-        clock: SizeStep,
+        clockSp: Float,
         endInsetDp: Float = 0f,
     ): Float {
         val normal = screenWidthDp * INFO_WIDTH_FRACTION
-        if (clock == SizeStep.OFF || clockCorner != "bottom_right") return normal
-        val clockStart = screenWidthDp - endInsetDp - END_PADDING_DP - clockWidthDp(sp(CLOCK_SP, clock))
+        if (clockSp <= 0f || clockCorner != "bottom_right") return normal
+        val clockStart = screenWidthDp - endInsetDp - END_PADDING_DP - clockWidthDp(clockSp)
         return minOf(normal, clockStart - CLOCK_GAP_DP - START_PADDING_DP)
     }
 

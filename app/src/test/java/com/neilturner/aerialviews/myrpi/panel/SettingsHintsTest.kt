@@ -53,7 +53,7 @@ class SettingsHintsTest {
     @Test
     fun `clock rows dim when the clock is off, and the fade height when the fade is off`() {
         val clock = AppearanceSettings.categories.first { it.id == "clock" }.settings
-        val off = PanelState(appearance = mapOf("clock_overlay_size" to "off", "bottom_fade_strength" to "off"))
+        val off = PanelState(appearance = mapOf("clock_overlay_size" to "off", "bottom_fade_strength" to "0"))
         assertFalse(off.dimmed(clock[0]))
         assertTrue(clock.drop(1).all { off.dimmed(it) })
         assertTrue(off.dimmed(AppearanceSettings.FADE_HEIGHT))

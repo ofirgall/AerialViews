@@ -646,31 +646,32 @@ class PanelReducerTest {
     @Test
     fun `right and left step a slider one stop and save it`() {
         var r = onRow(AppearanceSettings.TITLE_SIZE).press(KEY_R)
-        assertEquals("l", r.state.stepped(AppearanceSettings.TITLE_SIZE))
-        assertEquals(listOf(PanelEffect.AppearanceChanged("description_title_size", "l")), r.effects)
+        assertEquals("34.5", r.state.stepped(AppearanceSettings.TITLE_SIZE))
+        assertEquals(listOf(PanelEffect.AppearanceChanged("description_title_size", "34.5")), r.effects)
         r = r.state.press(KEY_L)
-        assertEquals("m", r.state.stepped(AppearanceSettings.TITLE_SIZE))
-        assertEquals(listOf(PanelEffect.AppearanceChanged("description_title_size", "m")), r.effects)
+        assertEquals("34", r.state.stepped(AppearanceSettings.TITLE_SIZE))
+        assertEquals(listOf(PanelEffect.AppearanceChanged("description_title_size", "34")), r.effects)
     }
 
     @Test
     fun `right means more on opacity and the timing sliders`() {
         var s = onRow(AppearanceSettings.INFO_OPACITY, PanelState(appearance = mapOf("description_opacity" to "70")))
-        assertEquals("85", s.go(KEY_R).stepped(AppearanceSettings.INFO_OPACITY))
-        assertEquals("55", s.go(KEY_L).stepped(AppearanceSettings.INFO_OPACITY))
+        assertEquals("75", s.go(KEY_R).stepped(AppearanceSettings.INFO_OPACITY))
+        assertEquals("65", s.go(KEY_L).stepped(AppearanceSettings.INFO_OPACITY))
         s = onRow(AppearanceSettings.PHOTO_TIME)
-        assertEquals("45", s.go(KEY_R).stepped(AppearanceSettings.PHOTO_TIME))
+        assertEquals("35", s.go(KEY_R).stepped(AppearanceSettings.PHOTO_TIME))
     }
 
     @Test
     fun `a slider at either end does nothing and the panel stays open`() {
-        var s = onRow(AppearanceSettings.TITLE_SIZE)
-        s = s.go(KEY_R) // Large, the last stop
+        var s = onRow(AppearanceSettings.TITLE_SIZE, PanelState(appearance = mapOf("description_title_size" to "59.5")))
+        s = s.go(KEY_R) // 60, the last stop
         val end = s.press(KEY_R)
-        assertEquals("l", end.state.stepped(AppearanceSettings.TITLE_SIZE))
+        assertEquals("60", end.state.stepped(AppearanceSettings.TITLE_SIZE))
         assertTrue(end.effects.isEmpty())
         assertTrue(end.state.open)
-        s = s.go(KEY_L, KEY_L, KEY_L) // m, s, off
+        s = onRow(AppearanceSettings.TITLE_SIZE, PanelState(appearance = mapOf("description_title_size" to "16.5")))
+        s = s.go(KEY_L, KEY_L) // 16, off
         assertEquals("off", s.stepped(AppearanceSettings.TITLE_SIZE))
         val start = s.press(KEY_L)
         assertEquals("off", start.state.stepped(AppearanceSettings.TITLE_SIZE))
@@ -691,7 +692,7 @@ class PanelReducerTest {
     @Test
     fun `OK on a slider does nothing`() {
         val r = onRow(AppearanceSettings.TITLE_SIZE).press(KEY_OK)
-        assertEquals("m", r.state.stepped(AppearanceSettings.TITLE_SIZE))
+        assertEquals("34", r.state.stepped(AppearanceSettings.TITLE_SIZE))
         assertTrue(r.effects.isEmpty())
     }
 
@@ -731,9 +732,9 @@ class PanelReducerTest {
 
     @Test
     fun `values loaded from the store show on the page`() {
-        val s = PanelReducer.reduce(rawOpen(), PanelEvent.AppearanceLoaded(mapOf("description_title_size" to "s"))).state
-        assertEquals("s", s.stepped(AppearanceSettings.TITLE_SIZE))
-        assertEquals("m", s.stepped(AppearanceSettings.TEXT_SIZE))
+        val s = PanelReducer.reduce(rawOpen(), PanelEvent.AppearanceLoaded(mapOf("description_title_size" to "27"))).state
+        assertEquals("27", s.stepped(AppearanceSettings.TITLE_SIZE))
+        assertEquals("18", s.stepped(AppearanceSettings.TEXT_SIZE))
     }
 
     // --- Held keys ---
@@ -759,14 +760,104 @@ class PanelReducerTest {
         r = r.state.held(KEY_R, 1_300)
         assertEquals("20", r.state.stepped(AppearanceSettings.PHOTO_TIME))
         r = r.state.held(KEY_R, 1_400)
-        assertEquals("30", r.state.stepped(AppearanceSettings.PHOTO_TIME))
+        assertEquals("25", r.state.stepped(AppearanceSettings.PHOTO_TIME))
+    }
+
+    /** Presses Right at [start] and holds it, giving every repeat in [times]; returns the times at which a step happened. */
+    private fun holdSteps(
+        start: Long,
+        times: List<Long>,
+        base: PanelState = PanelState(appearance = mapOf("slideshow_speed" to "5")),
+    ): List<Long> {
+        var s = onRow(AppearanceSettings.PHOTO_TIME, base).press(KEY_R, now = start).state
+        val steps = mutableListOf(start)
+        for (t in times) {
+            val before = s.stepped(AppearanceSettings.PHOTO_TIME)
+            s = s.held(KEY_R, t).state
+            if (s.stepped(AppearanceSettings.PHOTO_TIME) != before) steps += t
+        }
+        return steps
+    }
+
+    @Test
+    fun `a held slider key speeds up from 200 to 100 to 50 ms`() {
+        // Repeats every 10 ms from a press at 1000
+        val steps = holdSteps(1_000, (1_010L..4_000L step 10).toList())
+        val gaps = steps.zipWithNext { a, b -> b - a }
+        // The first second, measured from the press: 200 ms apart
+        assertEquals(listOf(200L, 200L, 200L, 200L), gaps.take(4))
+        assertEquals(listOf(1_000L, 1_200L, 1_400L, 1_600L, 1_800L, 2_000L), steps.take(6))
+        // From 1 s into the hold: 100 ms; from 2.5 s: 50 ms
+        val inSecond = steps.filter { it in 2_000..3_499 }.zipWithNext { a, b -> b - a }
+        assertTrue(inSecond.all { it == 100L }, "$inSecond")
+        val inThird = steps.filter { it >= 3_500 }.zipWithNext { a, b -> b - a }
+        assertTrue(inThird.isNotEmpty() && inThird.all { it == 50L }, "$inThird")
+    }
+
+    @Test
+    fun `the gap at each point of a hold`() {
+        assertEquals(200L, PanelState.stepGapMs(0))
+        assertEquals(200L, PanelState.stepGapMs(999))
+        assertEquals(100L, PanelState.stepGapMs(1_000))
+        assertEquals(100L, PanelState.stepGapMs(2_499))
+        assertEquals(50L, PanelState.stepGapMs(2_500))
+        assertEquals(50L, PanelState.stepGapMs(60_000))
+    }
+
+    @Test
+    fun `a repeat just inside a gap waits and just on it steps`() {
+        var s = onRow(AppearanceSettings.PHOTO_TIME, PanelState(appearance = mapOf("slideshow_speed" to "5"))).press(KEY_R, now = 0).state
+        // Walk the hold at 100 ms steps to 1 s: every other repeat steps (200 ms gap)
+        for (t in listOf(100L, 200L, 300L, 400L, 500L, 600L, 700L, 800L, 900L)) s = s.held(KEY_R, t).state
+        assertEquals("30", s.stepped(AppearanceSettings.PHOTO_TIME)) // 0, 200, 400, 600, 800: five steps
+        s = s.held(KEY_R, 1_000).state // 200 ms since 800, and the hold is 1 s old
+        assertEquals("35", s.stepped(AppearanceSettings.PHOTO_TIME))
+        s = s.held(KEY_R, 1_099).state
+        assertEquals("35", s.stepped(AppearanceSettings.PHOTO_TIME))
+        s = s.held(KEY_R, 1_100).state // 100 ms gap now
+        assertEquals("40", s.stepped(AppearanceSettings.PHOTO_TIME))
+    }
+
+    @Test
+    fun `a fresh press steps at once and restarts the acceleration`() {
+        var s = onRow(AppearanceSettings.PHOTO_TIME, PanelState(appearance = mapOf("slideshow_speed" to "5"))).press(KEY_R, now = 0).state
+        for (t in 100L..3_000L step 100) s = s.held(KEY_R, t).state // well into the 50 ms tier
+        val before = s.stepped(AppearanceSettings.PHOTO_TIME)
+        s = s.press(KEY_R, now = 3_010).state // released and pressed again: steps at once
+        assertEquals(before.toInt() + 5, s.stepped(AppearanceSettings.PHOTO_TIME).toInt())
+        val after = s.stepped(AppearanceSettings.PHOTO_TIME).toInt()
+        s = s.held(KEY_R, 3_060).state // 50 ms later: back to a 200 ms gap
+        assertEquals(after, s.stepped(AppearanceSettings.PHOTO_TIME).toInt())
+        s = s.held(KEY_R, 3_210).state
+        assertEquals(after + 5, s.stepped(AppearanceSettings.PHOTO_TIME).toInt())
+    }
+
+    @Test
+    fun `a press at the end of a slider still starts a hold`() {
+        var s = onRow(AppearanceSettings.PHOTO_TIME, PanelState(appearance = mapOf("slideshow_speed" to "300"))).press(KEY_R, now = 0).state
+        assertEquals(0L, s.holdStartAt)
+        s = s.press(KEY_L, now = 5_000).state
+        assertEquals("295", s.stepped(AppearanceSettings.PHOTO_TIME))
+        assertEquals(5_000L, s.holdStartAt)
+    }
+
+    @Test
+    fun `up and down keep their own repeat rate`() {
+        var s = onRow(AppearanceSettings.TITLE_SIZE)
+        s = s.press(KEY_D, now = 0).state
+        val row = s.settingsRow
+        s = s.held(KEY_D, 60).state
+        assertEquals(row, s.settingsRow)
     }
 
     @Test
     fun `a held key reaching the end of a slider stops there`() {
-        var s = onRow(AppearanceSettings.TITLE_SIZE).press(KEY_R, now = 0).state
+        var s =
+            onRow(AppearanceSettings.TITLE_SIZE, PanelState(appearance = mapOf("description_title_size" to "58.5")))
+                .press(KEY_R, now = 0)
+                .state
         repeat(10) { s = s.held(KEY_R, 200L * (it + 1)).state }
-        assertEquals("l", s.stepped(AppearanceSettings.TITLE_SIZE))
+        assertEquals("60", s.stepped(AppearanceSettings.TITLE_SIZE))
         assertTrue(s.open)
     }
 

@@ -25,10 +25,10 @@ class AppearanceSettingsTest {
     @Test
     fun `stepping moves one choice and starts from the default when unknown`() {
         val size = AppearanceSettings.TITLE_SIZE
-        assertEquals("s", size.step("off", 1))
-        assertEquals("l", size.step("m", 1))
-        assertEquals("l", size.step("bogus", 1))
-        assertEquals("s", size.step(null, -1))
+        assertEquals("16", size.step("off", 1))
+        assertEquals("34.5", size.step("34", 1))
+        assertEquals("34.5", size.step("bogus", 1))
+        assertEquals("33.5", size.step(null, -1))
     }
 
     @Test
@@ -38,7 +38,24 @@ class AppearanceSettingsTest {
             assertEquals(Kind.STRING, setting.kind, s.key)
             val extra = if (s == AppearanceSettings.CLOCK_FORMAT) setOf("DEFAULT") else emptySet()
             for (v in s.values + extra) assertNull(setting.check(v), "${s.key}=$v")
-            for (v in listOf("", "bogus", "XL", "-1", "OFF", " m")) {
+            for (v in listOf(
+                "",
+                "bogus",
+                "XL",
+                "-1",
+                "OFF",
+                " m",
+                "m",
+                "s",
+                "l",
+                "soft",
+                "strong",
+                "light",
+                "medium",
+                "high",
+                "low",
+                "34.0",
+            )) {
                 if (v !in s.values + extra) assertNotNull(setting.check(v), "${s.key}=$v should be rejected")
             }
         }
@@ -72,8 +89,10 @@ class AppearanceSettingsTest {
     @Test
     fun `timing values are the strings upstream stores`() {
         assertNull(SettingsAllowList.byKey.getValue("slideshow_speed").check("30"))
+        assertNull(SettingsAllowList.byKey.getValue("slideshow_speed").check("35"))
         assertNotNull(SettingsAllowList.byKey.getValue("slideshow_speed").check("31"))
         assertNull(SettingsAllowList.byKey.getValue("playback_max_video_length").check("0"))
+        assertNull(SettingsAllowList.byKey.getValue("playback_max_video_length").check("40"))
         assertNotNull(SettingsAllowList.byKey.getValue("playback_max_video_length").check("45"))
     }
 
@@ -113,17 +132,19 @@ class AppearanceSettingsTest {
     fun `index finds the current value and falls back to the default`() {
         val size = AppearanceSettings.TITLE_SIZE
         assertEquals(0, size.index("off"))
-        assertEquals(3, size.index("l"))
-        assertEquals(2, size.index("bogus"))
-        assertEquals(2, size.index(null))
+        assertEquals(37, size.index("34"))
+        assertEquals(37, size.index("bogus"))
+        assertEquals(37, size.index("m"))
+        assertEquals(37, size.index(null))
     }
 
     @Test
     fun `opacity grows to the right and the default stays 100`() {
         for (s in listOf(AppearanceSettings.INFO_OPACITY, AppearanceSettings.CLOCK_OPACITY)) {
-            assertEquals(listOf("40", "55", "70", "85", "100"), s.choices.map { it.value })
+            assertEquals((40..100 step 5).map { "$it" }, s.choices.map { it.value })
+            assertEquals("85%", s.label("85"))
             assertEquals("100", s.default)
-            assertEquals("85", s.step("70", 1))
+            assertEquals("75", s.step("70", 1))
         }
     }
 
@@ -206,33 +227,128 @@ class AppearanceSettingsTest {
 
     @Test
     fun `summaries are one line from the current values`() {
-        assertEquals("Medium \u00b7 Top right \u00b7 12 hour", summary("clock"))
+        assertEquals("18 sp \u00b7 Top right \u00b7 12 hour", summary("clock"))
         assertEquals(
-            "Large \u00b7 Bottom right \u00b7 24 hour",
-            summary("clock", mapOf("clock_overlay_size" to "l", "clock_overlay_corner" to "bottom_right", "clock_format" to "HOUR_24")),
+            "22.5 sp \u00b7 Bottom right \u00b7 24 hour",
+            summary("clock", mapOf("clock_overlay_size" to "22.5", "clock_overlay_corner" to "bottom_right", "clock_format" to "HOUR_24")),
         )
-        assertEquals("Title Medium \u00b7 Description Medium", summary("info"))
+        assertEquals("Title 34 \u00b7 Description 18", summary("info"))
         assertEquals(
-            "Title Off \u00b7 Description Small",
+            "Title Off \u00b7 Description 14.5",
             summary(
                 "info",
                 mapOf(
                     "description_title_size" to "off",
-                    "description_text_size" to "s",
+                    "description_text_size" to "14.5",
                 ),
             ),
         )
-        assertEquals("Medium \u00b7 Medium height", summary("fade"))
+        assertEquals("60% \u00b7 40% high", summary("fade"))
         assertEquals("Photos 30 s \u00b7 Videos No limit", summary("timing"))
         assertEquals(
             "Photos 1 min \u00b7 Videos 5 min \u00b7 Loop",
             summary("timing", mapOf("slideshow_speed" to "60", "playback_max_video_length" to "300"), loop = true),
+        )
+        assertEquals(
+            "Photos 1 min 5 s \u00b7 Videos 50 s",
+            summary("timing", mapOf("slideshow_speed" to "65", "playback_max_video_length" to "50")),
         )
     }
 
     @Test
     fun `a hidden clock and a fade that is off say Off`() {
         assertEquals("Off", summary("clock", mapOf("clock_overlay_size" to "off")))
-        assertEquals("Off", summary("fade", mapOf("bottom_fade_strength" to "off")))
+        assertEquals("Off", summary("fade", mapOf("bottom_fade_strength" to "0")))
+    }
+
+    private fun values(s: AppearanceSettings.Stepped) = s.choices.map { it.value }
+
+    @Test
+    fun `size stops run in half sp steps with Off first`() {
+        val expected =
+            listOf(
+                Triple(AppearanceSettings.TITLE_SIZE, 16 to 60, 90),
+                Triple(AppearanceSettings.TEXT_SIZE, 10 to 32, 46),
+                Triple(AppearanceSettings.SOURCE_SIZE, 8 to 24, 34),
+                Triple(AppearanceSettings.SCENE_SIZE, 8 to 24, 34),
+                Triple(AppearanceSettings.CLOCK_SIZE, 10 to 48, 78),
+            )
+        for ((s, range, count) in expected) {
+            val v = values(s)
+            assertEquals(count, v.size, s.key)
+            assertEquals(listOf("off", "${range.first}", "${range.first}.5"), v.take(3), s.key)
+            assertEquals("${range.second}", v.last(), s.key)
+            assertEquals("${range.second - 1}.5", v[v.size - 2], s.key)
+            assertEquals(v.size, v.toSet().size, s.key)
+            assertTrue(v.none { it.endsWith(".0") }, s.key)
+            assertEquals("Off", s.choices.first().label)
+        }
+        assertEquals(listOf("34", "18", "13", "13", "18"), expected.map { it.first.default })
+        assertEquals("34 sp", AppearanceSettings.TITLE_SIZE.label("34"))
+        assertEquals("34.5 sp", AppearanceSettings.TITLE_SIZE.label("34.5"))
+        assertEquals("Off", AppearanceSettings.TITLE_SIZE.label("off"))
+    }
+
+    @Test
+    fun `shadow, fade and opacity stops are in fives with their defaults`() {
+        for (s in listOf(AppearanceSettings.INFO_SHADOW, AppearanceSettings.CLOCK_SHADOW)) {
+            assertEquals(listOf("off") + (5..100 step 5).map { "$it" }, values(s))
+            assertEquals(21, s.choices.size)
+            assertEquals("50", s.default)
+            assertEquals("Off", s.label("off"))
+            assertEquals("85%", s.label("85"))
+        }
+        assertEquals((0..100 step 5).map { "$it" }, values(AppearanceSettings.FADE_STRENGTH))
+        assertEquals("Off", AppearanceSettings.FADE_STRENGTH.label("0"))
+        assertEquals("5%", AppearanceSettings.FADE_STRENGTH.label("5"))
+        assertEquals("60", AppearanceSettings.FADE_STRENGTH.default)
+        assertEquals((10..70 step 5).map { "$it" }, values(AppearanceSettings.FADE_HEIGHT))
+        assertEquals(13, AppearanceSettings.FADE_HEIGHT.choices.size)
+        assertEquals("40", AppearanceSettings.FADE_HEIGHT.default)
+        assertEquals(13, AppearanceSettings.INFO_OPACITY.choices.size)
+    }
+
+    @Test
+    fun `photo time and video limit stops and their labels`() {
+        val photo = AppearanceSettings.PHOTO_TIME
+        assertEquals((5..300 step 5).map { "$it" }, values(photo))
+        assertEquals(60, photo.choices.size)
+        assertEquals("30", photo.default)
+        assertEquals("5 s", photo.label("5"))
+        assertEquals("45 s", photo.label("45"))
+        assertEquals("1 min", photo.label("60"))
+        assertEquals("1 min 5 s", photo.label("65"))
+        assertEquals("5 min", photo.label("300"))
+        val video = AppearanceSettings.VIDEO_LIMIT
+        assertEquals((10..600 step 10).map { "$it" } + "0", values(video))
+        assertEquals(61, video.choices.size)
+        assertEquals("0", video.default)
+        assertEquals("No limit", video.label("0"))
+        assertEquals("1 min 10 s", video.label("70"))
+        assertEquals("10 min", video.label("600"))
+        assertEquals("600", video.step("0", -1))
+    }
+
+    @Test
+    fun `every stored timing stop is a whole number of seconds ItemTiming reads`() {
+        for (s in listOf(AppearanceSettings.PHOTO_TIME, AppearanceSettings.VIDEO_LIMIT)) {
+            for (v in values(s)) assertEquals(v.toLong(), v.toLong(), v)
+        }
+        assertEquals(
+            10_000L,
+            com.neilturner.aerialviews.myrpi.ahead.ItemTiming
+                .limitMs("10"),
+        )
+        assertEquals(
+            0L,
+            com.neilturner.aerialviews.myrpi.ahead.ItemTiming
+                .limitMs("0"),
+        )
+    }
+
+    @Test
+    fun `the number format has no trailing zero`() {
+        assertEquals("34", AppearanceSettings.num(34.0))
+        assertEquals("34.5", AppearanceSettings.num(34.5))
     }
 }

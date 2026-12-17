@@ -53,6 +53,10 @@ private val TRACK_WIDTH = 256.dp
 private val TRACK_HEIGHT = 4.dp
 private val THUMB = 10.dp
 private val THUMB_FOCUSED = 16.dp
+
+/** A slider with more stops than this draws only its two end ticks. */
+internal const val MAX_DOT_TICKS = 12
+
 private const val SLIDE_MS = 120
 
 /** Longest total of option labels that still sits beside a choice row's label; longer ones go under it. */
@@ -135,7 +139,7 @@ private fun CategoryPage(state: PanelState) {
                         value = setting.label(current),
                         index = setting.index(current),
                         count = setting.choices.size,
-                        hollowFirst = setting.choices.first().value == "off",
+                        hollowFirst = setting.choices.first().label == "Off",
                         infinityLast = setting === AppearanceSettings.VIDEO_LIMIT,
                         focused = focused,
                         dim = dim,
@@ -234,7 +238,9 @@ internal fun SliderRow(
                             Size(thumbX, track),
                             round,
                         )
-                        for (i in 0 until count) {
+                        // A long slider draws only its two ends; a short one a dot per stop
+                        val ticks = if (count > MAX_DOT_TICKS) listOf(0, count - 1) else (0 until count).toList()
+                        for (i in ticks) {
                             val x = margin + i.toFloat() / steps * span
                             val filled = x <= thumbX
                             if (i == 0 && hollowFirst) {
