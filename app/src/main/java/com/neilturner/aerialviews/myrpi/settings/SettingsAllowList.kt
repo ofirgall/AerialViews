@@ -127,6 +127,8 @@ object SettingsAllowList {
                 Setting("panel_scenes", Kind.STRING_SET, elements = PiPhotoScenes.ALL.toSet()),
                 // Upstream moves the overlays between corners now and then; the clock stays top right
                 Setting("alt_text_position", Kind.BOOL),
+                // Upstream's bottom gradient stays off: our own fade, set on the Appearance page, replaces it
+                Setting("gradient_bottom_show", Kind.BOOL),
                 // Upstream's dip to black between items, in milliseconds
                 Setting("media_fade_out_duration", Kind.STRING, ::millis),
                 Setting("media_fade_in_duration", Kind.STRING, ::millis),

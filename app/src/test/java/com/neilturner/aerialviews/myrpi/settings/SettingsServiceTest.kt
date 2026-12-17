@@ -188,6 +188,13 @@ internal class SettingsServiceTest {
     }
 
     @Test
+    fun `upstream's bottom gradient can be switched off`() {
+        val store = FakeStore()
+        assertTrue(SettingsService(store).write("bool_gradient_bottom_show=false") is WriteResult.Saved)
+        assertEquals(false, store.all["gradient_bottom_show"])
+    }
+
+    @Test
     fun `a malformed url is rejected`() {
         for (url in listOf("not a url", "ftp\\://host/x", "http\\://", "photos.example.org/launcher.json")) {
             assertTrue(rejected("string_pi_photos_url=$url").single().startsWith("string_pi_photos_url:"), url)
