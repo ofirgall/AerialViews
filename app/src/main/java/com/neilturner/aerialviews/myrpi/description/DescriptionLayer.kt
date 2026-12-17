@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -65,7 +66,7 @@ import java.time.LocalDateTime
  * The info changes as one block with the dip ([dipStarting], [itemShown]); a line fades by itself
  * only when it is switched on or off, or when a timed description changes within a video.
  *
- * Panel API: [setPartEnabled], [reloadAppearance] and [setPanelOpen]. Screensaver API: [setMedia],
+ * Panel API: [setPartEnabled], [reloadAppearance] and [setPreview]. Screensaver API: [setMedia],
  * [dipStarting] and [itemShown].
  */
 class DescriptionLayer(
@@ -81,7 +82,7 @@ class DescriptionLayer(
     }
 
     private var look by mutableStateOf(Look.read(store))
-    private var panelIsOpen by mutableStateOf(false)
+    private var previewMode by mutableStateOf<Preview>(Preview.None)
 
     // Behind the launcher's rows the info and the clock wait for the rows to be gone (see InfoGate)
     private var gateOpen by mutableStateOf(true)
@@ -191,10 +192,13 @@ class DescriptionLayer(
         look = Look.read(store)
     }
 
-    /** The text fades away while the panel is open. */
-
-    fun setPanelOpen(open: Boolean) {
-        panelIsOpen = open
+    /**
+     * How the panel affects what shows: [Preview.Hidden] fades everything away, [Preview.Live] keeps
+     * the info, the clock and the fade up (the info ignoring the dip) and moves a right-corner clock
+     * out of the panel's way.
+     */
+    fun setPreview(value: Preview) {
+        previewMode = value
     }
 
     /**
@@ -208,7 +212,10 @@ class DescriptionLayer(
     @Composable
     private fun DescriptionContent() {
         val look = look
-        val open = panelIsOpen
+        val mode = previewMode
+        val hidden = mode == Preview.Hidden
+        val live = mode as? Preview.Live
+        val samples = live?.samples == true
         val gate = gateOpen
 
         // The whole block: out with the dip, in with the next item
@@ -219,10 +226,16 @@ class DescriptionLayer(
         }
 
         // Hidden behind the rows, or while the panel is open
-        val visibility = remember { Animatable(if (gate && !open) 1f else 0f) }
-        LaunchedEffect(gate, open) {
-            if (!gate) visibility.snapTo(0f) else visibility.animateTo(if (open) 0f else 1f, tween(FADE_MILLIS))
+        val visibility = remember { Animatable(if (gate && !hidden) 1f else 0f) }
+        LaunchedEffect(gate, hidden) {
+            if (!gate) visibility.snapTo(0f) else visibility.animateTo(if (hidden) 0f else 1f, tween(FADE_MILLIS))
         }
+
+        // A clock in a right corner steps aside for the Settings panel; moved in the draw phase only
+        val density = LocalDensity.current.density
+        val shiftPx = remember { Animatable(0f) }
+        val shiftGoal = InfoLook.clockShiftDp(look.clockCorner, live?.endInsetDp ?: 0f) * density
+        LaunchedEffect(shiftGoal) { shiftPx.animateTo(shiftGoal, tween(SHIFT_MILLIS)) }
 
         // Timed descriptions: poll once a second, and only touch state when the timed text changed.
         val timed = timedMedia
@@ -257,19 +270,25 @@ class DescriptionLayer(
             }
 
             // Each line fades on its own when switched, and a line that is gone takes no room.
-            val infoWidth = InfoLook.infoMaxWidthDp(screenWidthDp, look.clockCorner, look.clock).coerceAtLeast(120f)
+            val infoWidth = InfoLook.infoMaxWidthDp(screenWidthDp, look.clockCorner, look.clock, live?.endInsetDp ?: 0f).coerceAtLeast(120f)
             Column(
                 modifier =
                     Modifier
                         .align(Alignment.BottomStart)
                         .widthIn(max = infoWidth.dp)
                         .padding(start = InfoLook.START_PADDING_DP.dp, bottom = 36.dp)
-                        .graphicsLayer { alpha = blockAlpha.value * visibility.value * look.infoOpacity },
+                        .graphicsLayer { alpha = (if (live != null) 1f else blockAlpha.value) * visibility.value * look.infoOpacity },
             ) {
                 val shadow = shadowOf(look.infoShadow)
                 val font = fontOf(look.infoFont)
                 FadeLine(
-                    AnnotatedString(InfoLook.fit(target.title, DescriptionModel.MAX_TITLE, look.title)),
+                    AnnotatedString(
+                        InfoLook.fit(
+                            InfoLook.previewText(target.title, InfoLook.SAMPLE_TITLE, samples),
+                            DescriptionModel.MAX_TITLE,
+                            look.title,
+                        ),
+                    ),
                     look.title != SizeStep.OFF,
                     gate,
                     epoch,
@@ -283,7 +302,13 @@ class DescriptionLayer(
                     2,
                 )
                 FadeLine(
-                    AnnotatedString(InfoLook.fit(target.description, DescriptionModel.MAX_DESCRIPTION, look.text)),
+                    AnnotatedString(
+                        InfoLook.fit(
+                            InfoLook.previewText(target.description, InfoLook.SAMPLE_DESCRIPTION, samples),
+                            DescriptionModel.MAX_DESCRIPTION,
+                            look.text,
+                        ),
+                    ),
                     look.text != SizeStep.OFF,
                     gate,
                     epoch,
@@ -305,8 +330,12 @@ class DescriptionLayer(
                 // The source and the scene on one line, each at its own size
                 val segments =
                     InfoLook.sourceLine(
-                        InfoLook.fit(target.source, DescriptionModel.MAX_SOURCE, look.source),
-                        target.scene,
+                        InfoLook.fit(
+                            InfoLook.previewText(target.source, InfoLook.SAMPLE_SOURCE, samples),
+                            DescriptionModel.MAX_SOURCE,
+                            look.source,
+                        ),
+                        InfoLook.previewText(target.scene, InfoLook.SAMPLE_SCENE, samples),
                         look.source,
                         look.scene,
                     )
@@ -328,8 +357,8 @@ class DescriptionLayer(
                 ClockText(
                     look,
                     Modifier.align(clockAlignment(look.clockCorner)).graphicsLayer {
-                        alpha =
-                            visibility.value * look.clockOpacity
+                        alpha = visibility.value * look.clockOpacity
+                        translationX = -shiftPx.value
                     },
                 )
             }
@@ -439,6 +468,7 @@ class DescriptionLayer(
 
     private companion object {
         const val FADE_MILLIS = 500
+        const val SHIFT_MILLIS = 250
         const val POI_POLL_MILLIS = 1000L
 
         val GOOGLE_SANS =

@@ -8,6 +8,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.neilturner.aerialviews.myrpi.description.Preview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,8 +45,8 @@ class PanelLayer(
 
     val nowPlayingTitle: StateFlow<String> get() = nowPlaying
 
-    /** Called on the main thread when the panel opens or closes, e.g. to hide the description. */
-    var onOpenChanged: ((Boolean) -> Unit)? = null
+    /** Called on the main thread when the preview mode changes, e.g. to hide or show the description. */
+    var onPreviewChanged: ((Preview) -> Unit)? = null
 
     /**
      * Starts watching the store; [root] is the screensaver's root FrameLayout. Safe to call again
@@ -61,11 +62,17 @@ class PanelLayer(
         job =
             owner.lifecycleScope.launch {
                 owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    // Preview changes are reported on their own, so the tick loop below is not restarted by them
+                    launch {
+                        store.state
+                            .map { previewOf(it) }
+                            .distinctUntilChanged()
+                            .collect { onPreviewChanged?.invoke(it) }
+                    }
                     store.state
                         .map { it.open }
                         .distinctUntilChanged()
                         .collectLatest { open ->
-                            onOpenChanged?.invoke(open)
                             if (open) {
                                 show()
                                 while (true) {

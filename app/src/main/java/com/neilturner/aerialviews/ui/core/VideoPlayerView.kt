@@ -801,6 +801,9 @@ class VideoPlayerView
             setupAlmostFinishedRunnable()
         }
 
+        /** myrpi: the item is held on screen, so a video that has come to its end plays again from its start. */
+        fun restartFromStart() = loopBack()
+
         /** Re-evaluates the finish timer, for example after the loop-until-skipped toggle changes. */
         fun refreshFinishTimer() {
             if (exoPlayer.playWhenReady) {

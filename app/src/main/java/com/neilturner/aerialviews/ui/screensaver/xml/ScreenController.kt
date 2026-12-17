@@ -43,6 +43,7 @@ import com.neilturner.aerialviews.models.prefs.GeneralPrefs
 import com.neilturner.aerialviews.models.prefs.SonosPrefs
 import com.neilturner.aerialviews.models.videos.AerialMedia
 import com.neilturner.aerialviews.myrpi.ahead.AheadPlayback
+import com.neilturner.aerialviews.myrpi.ahead.ItemHold
 import com.neilturner.aerialviews.myrpi.appearance.SharedPrefsAppearanceStore
 import com.neilturner.aerialviews.myrpi.description.DescriptionLayer
 import com.neilturner.aerialviews.myrpi.embed.LastPlayback
@@ -207,6 +208,9 @@ class ScreenController(
     private val cacheRepository = PlaylistCacheRepository(context)
     private lateinit var videoViewBinding: VideoViewBinding
     private var imageViewBinding: ImageViewBinding
+
+    // myrpi: keeps the item on screen while the panel previews a change (see ItemHold)
+    private val hold = ItemHold()
 
     // myrpi: loads the next item in a hidden second player before the dip (see myrpi/ahead)
     private val videoStack: FrameLayout
@@ -793,6 +797,9 @@ class ScreenController(
     private fun fadeInNextItem() {
         if (blackOutMode) return
 
+        // myrpi: an end remembered for the item that just left no longer counts
+        hold.itemChanged()
+
         // myrpi: the info swaps its text while invisible and fades in as one block with the item
         currentMedia?.let { descriptionLayer?.itemShown(it) }
 
@@ -1057,6 +1064,7 @@ class ScreenController(
     fun stop() {
         if (isStopped) return
         isStopped = true
+        hold.release()
         mix?.stop()
         removePanelListener?.invoke()
         ahead.release()
@@ -1164,6 +1172,18 @@ class ScreenController(
                 }
             }
         store.dispatch(PanelEvent.PlaybackPaused(isPaused))
+    }
+
+    /**
+     * myrpi: true while the panel previews a change live: the item stays on screen. Loading ahead
+     * goes on; only the automatic fade-out waits. Releasing moves on at once if an end came meanwhile.
+     */
+    fun holdItem(held: Boolean) {
+        if (held) {
+            hold.hold()
+        } else if (hold.release() && !isStopped) {
+            fadeOutCurrentItem()
+        }
     }
 
     fun skipItem(previous: Boolean = false) {
@@ -1474,6 +1494,12 @@ class ScreenController(
             return
         }
 
+        // myrpi: while the panel previews a change the item stays; the video starts over, the end waits for release
+        if (!hold.onEnd()) {
+            videoPlayer.restartFromStart()
+            return
+        }
+
         fadeOutCurrentItem()
     }
 
@@ -1506,7 +1532,11 @@ class ScreenController(
         }
     }
 
-    override fun onImageFinished() = fadeOutCurrentItem()
+    override fun onImageFinished() {
+        // myrpi: a photo stays on screen while held; its end waits for release
+        if (!hold.onEnd()) return
+        fadeOutCurrentItem()
+    }
 
     override fun onImageError() = handleError()
 
