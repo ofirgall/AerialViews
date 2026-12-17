@@ -49,8 +49,13 @@ class DefaultScreensaver(
 ) {
     fun available(): Boolean = system.hasPermission() && system.dreamInstalled()
 
-    /** Returns false, changing nothing, when [available] is false or starting failed. */
-    fun open(): Boolean {
+    /**
+     * Returns false, changing nothing, when [available] is false or starting failed. With
+     * [startItself] false only the setting is switched (and put back later): the caller makes
+     * something in front start the screensaver, because Android blocks us from starting an activity
+     * from the background (the embedded case, where the launcher does it).
+     */
+    fun open(startItself: Boolean = true): Boolean {
         if (!available()) return false
         restorePending() // a switch an earlier process didn't get to undo
         val before = system.getComponents()
@@ -58,7 +63,7 @@ class DefaultScreensaver(
         var started = false
         try {
             system.putComponents(BACKDROP)
-            system.startSleep()
+            if (startItself) system.startSleep()
             started = true
         } catch (_: Exception) {
             // fall through to the restore

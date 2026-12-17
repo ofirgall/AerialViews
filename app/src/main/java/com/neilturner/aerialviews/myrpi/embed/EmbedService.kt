@@ -123,6 +123,8 @@ class EmbedService : Service() {
             newGate.start()
             keys = ModeKeys(PlaybackMode.BEHIND_ROWS, router) { newController.skipItem(it) }
 
+            // Android blocks this service from starting an activity, so the launcher starts the screensaver
+            newController.launcherStartsScreensaver = true
             newController.attachPanelStore(store)
             (view as? ViewGroup)?.let { layer.install(owner, it) }
             newController.onMediaLoaded = { layer.setNowPlaying(DescriptionModel.describe(it).title) }
@@ -144,7 +146,14 @@ class EmbedService : Service() {
             keyCode: Int,
             action: Int,
             repeatCount: Int,
-        ): Boolean = keys?.onKey(action == android.view.KeyEvent.ACTION_DOWN, keyCode, repeatCount)?.used ?: false
+        ): Int {
+            val c = controller
+            c?.screensaverStartRequested = false
+            val used = keys?.onKey(action == android.view.KeyEvent.ACTION_DOWN, keyCode, repeatCount)?.used ?: false
+            val start = c?.screensaverStartRequested ?: false
+            if (c != null) c.screensaverStartRequested = false
+            return KeyReply.of(used, start)
+        }
 
         fun setRowsHidden(hidden: Boolean) {
             gate?.setRowsHidden(hidden)
@@ -235,9 +244,9 @@ class EmbedService : Service() {
                         val keyCode = data.readInt()
                         val action = data.readInt()
                         val repeat = data.readInt()
-                        val used = onMain { session?.key(keyCode, action, repeat) } ?: false
+                        val code = onMain { session?.key(keyCode, action, repeat) } ?: KeyReply.NOT_USED
                         reply?.writeNoException()
-                        reply?.writeInt(if (used) 1 else 0)
+                        reply?.writeInt(code)
                     }
 
                     EmbedProtocol.TX_DETACH -> {

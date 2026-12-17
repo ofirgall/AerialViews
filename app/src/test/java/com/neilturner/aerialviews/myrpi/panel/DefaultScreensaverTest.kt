@@ -117,4 +117,23 @@ class DefaultScreensaverTest {
         assertEquals(original, system.current)
         assertNull(system.pending)
     }
+
+    @Test
+    fun `embedded mode switches the setting but doesn't start the activity, and still restores`() {
+        val system = FakeSystem()
+        assertTrue(DefaultScreensaver(system).open(startItself = false))
+        assertEquals(listOf("put ${DefaultScreensaver.BACKDROP}"), system.log)
+        assertEquals(DefaultScreensaver.BACKDROP, system.current)
+        assertEquals(2_000L, system.scheduled.single().first)
+        system.scheduled.single().second()
+        assertEquals(original, system.current)
+        assertNull(system.pending)
+    }
+
+    @Test
+    fun `embedded mode without the permission does nothing`() {
+        val system = FakeSystem(permission = false)
+        assertFalse(DefaultScreensaver(system).open(startItself = false))
+        assertTrue(system.log.isEmpty())
+    }
 }

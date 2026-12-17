@@ -1049,6 +1049,11 @@ class ScreenController(
             }
         }
 
+    /** Embedded mode: this process can't start the screensaver, the launcher does. */
+    var launcherStartsScreensaver = false
+
+    /** Set while a key is handled when Open default screensaver was chosen and the launcher must start it. */
+    var screensaverStartRequested = false
     private var panelStore: PanelStore? = null
     private var removePanelListener: (() -> Unit)? = null
 
@@ -1075,10 +1080,26 @@ class ScreenController(
             store.addEffectListener { effect ->
                 if (isStopped) return@addEffectListener
                 when (effect) {
-                    is PanelEffect.TogglePause -> if (effect.paused) pauseMedia() else resumeMedia()
-                    is PanelEffect.AppearanceChanged -> descriptionLayer?.reloadAppearance()
-                    PanelEffect.OpenDefaultScreensaver -> saver.open()
-                    else -> Unit
+                    is PanelEffect.TogglePause -> {
+                        if (effect.paused) pauseMedia() else resumeMedia()
+                    }
+
+                    is PanelEffect.AppearanceChanged -> {
+                        descriptionLayer?.reloadAppearance()
+                    }
+
+                    PanelEffect.OpenDefaultScreensaver -> {
+                        // Embedded: only switch the setting, and tell the launcher (through the key reply) to start it
+                        if (saver.open(startItself = !launcherStartsScreensaver) &&
+                            launcherStartsScreensaver
+                        ) {
+                            screensaverStartRequested = true
+                        }
+                    }
+
+                    else -> {
+                        Unit
+                    }
                 }
             }
         store.dispatch(PanelEvent.PlaybackPaused(isPaused))
