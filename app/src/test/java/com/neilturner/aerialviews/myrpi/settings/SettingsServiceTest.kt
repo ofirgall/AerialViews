@@ -207,3 +207,24 @@ internal class SettingsServiceTest {
         assertTrue(SettingsService(store).write("bool_description_view_enabled=false") is WriteResult.Rejected)
     }
 }
+
+@DisplayName("Settings over ADB: the panel's scenes")
+internal class PanelScenesSettingTest {
+    @Test
+    fun `panel_scenes is allowed with the seven panel scenes`() {
+        val store = FakeStore()
+        val ok = SettingsService(store).write("stringset_panel_scenes=nature|||sea|||city")
+        assertTrue(ok is WriteResult.Saved)
+        assertEquals(setOf("nature", "sea", "city"), store.all["panel_scenes"])
+        assertEquals(
+            setOf("nature", "sea", "beach", "city", "space", "aerial", "abstract"),
+            SettingsAllowList.byKey.getValue("panel_scenes").elements,
+        )
+    }
+
+    @Test
+    fun `panel_scenes rejects a scene the panel does not have`() {
+        val result = SettingsService(FakeStore()).write("stringset_panel_scenes=nature|||volcano")
+        assertTrue(result is WriteResult.Rejected)
+    }
+}

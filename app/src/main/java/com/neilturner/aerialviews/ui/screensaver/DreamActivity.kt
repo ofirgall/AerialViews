@@ -14,6 +14,8 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.neilturner.aerialviews.models.prefs.GeneralPrefs
+import com.neilturner.aerialviews.myrpi.mix.KotprefMixStore
+import com.neilturner.aerialviews.myrpi.mix.MixPrefs
 import com.neilturner.aerialviews.myrpi.panel.PanelKeyRouter
 import com.neilturner.aerialviews.myrpi.panel.PanelStore
 import com.neilturner.aerialviews.ui.helpers.InputHelper
@@ -45,7 +47,8 @@ class DreamActivity :
     }
 
     private lateinit var screenController: ScreenController
-    private val panelKeys = PanelKeyRouter(PanelStore())
+    private val panelStore = PanelStore(MixPrefs(KotprefMixStore).initialState())
+    private val panelKeys = PanelKeyRouter(panelStore)
 
     // Compose needs a LifecycleOwner and SavedStateRegistryOwner above the ComposeView, and a
     // DreamService provides neither. TestActivity gets both from AppCompatActivity.
@@ -97,6 +100,7 @@ class DreamActivity :
                 ScreenController(altContext)
             }
         setContentView(screenController.view)
+        screenController.attachPanelStore(panelStore)
         DreamTiming.mark("dream.contentView")
 
         InputHelper.setupGestureListener(

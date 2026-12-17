@@ -102,6 +102,8 @@ object SettingsAllowList {
                 Setting("pi_photos_enabled", Kind.BOOL),
                 Setting("pi_photos_url", Kind.STRING, ::url),
                 Setting("pi_photos_scene_type", Kind.STRING_SET, elements = PiPhotoScenes.ALL.toSet()),
+                // The panel's own scenes, lowercase; each source's own scene setting follows from it
+                Setting("panel_scenes", Kind.STRING_SET, elements = PiPhotoScenes.ALL.toSet()),
                 Setting("description_view_enabled", Kind.BOOL),
             ) +
             slots.map { Setting(it, Kind.STRING, oneOf(overlayTypes)) }
