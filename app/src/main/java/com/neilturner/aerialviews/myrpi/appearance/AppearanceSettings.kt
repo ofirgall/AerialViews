@@ -184,10 +184,11 @@ object AppearanceSettings {
             "transition_curve",
             "Curve",
             listOf(
+                // Short, so four fit side by side on the page; the hint row says what each does
                 Choice("linear", "Linear"),
-                Choice("ease_in_out", "Ease in-out"),
-                Choice("ease_out", "Ease out"),
-                Choice("emphasized", "Emphasized"),
+                Choice("ease_in_out", "In-out"),
+                Choice("ease_out", "Out"),
+                Choice("emphasized", "Strong"),
             ),
             "linear",
             Control.CHOICE,

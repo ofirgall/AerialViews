@@ -261,7 +261,7 @@ class AppearanceSettingsTest {
         assertEquals("dip", style.default)
         val curve = AppearanceSettings.TRANSITION_CURVE
         assertEquals(listOf("linear", "ease_in_out", "ease_out", "emphasized"), curve.choices.map { it.value })
-        assertEquals(listOf("Linear", "Ease in-out", "Ease out", "Emphasized"), curve.choices.map { it.label })
+        assertEquals(listOf("Linear", "In-out", "Out", "Strong"), curve.choices.map { it.label })
         assertEquals("linear", curve.default)
         assertEquals(AppearanceSettings.Control.CHOICE, style.control)
         assertEquals(AppearanceSettings.Control.CHOICE, curve.control)
@@ -272,11 +272,11 @@ class AppearanceSettingsTest {
     fun `the Transition summary names the style, the times and the curve`() {
         assertEquals("Dip \u00b7 300 / 200 ms \u00b7 Linear", summary("transition"))
         assertEquals(
-            "Crossfade \u00b7 200 ms \u00b7 Ease in-out",
+            "Crossfade \u00b7 200 ms \u00b7 In-out",
             summary("transition", mapOf("transition_style" to "crossfade", "transition_curve" to "ease_in_out")),
         )
         assertEquals(
-            "Dip \u00b7 1 s / 1.25 s \u00b7 150 ms black \u00b7 Emphasized",
+            "Dip \u00b7 1 s / 1.25 s \u00b7 150 ms black \u00b7 Strong",
             summary(
                 "transition",
                 mapOf(

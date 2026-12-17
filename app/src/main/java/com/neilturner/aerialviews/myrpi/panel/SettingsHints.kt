@@ -72,7 +72,7 @@ object SettingsHints {
                 }
 
                 setting === AppearanceSettings.TRANSITION_CURVE -> {
-                    "The shape of every fade: ${label(AppearanceSettings.TRANSITION_CURVE)}"
+                    CURVE_HINTS[state.stepped(AppearanceSettings.TRANSITION_CURVE)] ?: CURVE_HINTS.getValue("linear")
                 }
 
                 else -> {
@@ -81,4 +81,13 @@ object SettingsHints {
             }
         return text + FROM_NEXT_CHANGE
     }
+
+    /** What each curve does, since its button can only hold a word. */
+    private val CURVE_HINTS =
+        mapOf(
+            "linear" to "Linear: the same speed all through",
+            "ease_in_out" to "Ease in-out: slow at the start and the end",
+            "ease_out" to "Ease out: quick at first, settling gently",
+            "emphasized" to "Emphasized: fast, then a long gentle settle",
+        )
 }

@@ -59,9 +59,9 @@ class SettingsHintsTest {
         assertEquals("Each item fades in over 200 ms$next", SettingsHints.of(page("transition", 2)))
         assertEquals("No pause at black$next", SettingsHints.of(page("transition", 3)))
         assertEquals("Holds black for 250 ms$next", SettingsHints.of(page("transition", 3, mapOf("transition_black_ms" to "250"))))
-        assertEquals("The shape of every fade: Linear$next", SettingsHints.of(page("transition", 4)))
+        assertEquals("Linear: the same speed all through$next", SettingsHints.of(page("transition", 4)))
         assertEquals(
-            "The shape of every fade: Ease in-out$next",
+            "Ease in-out: slow at the start and the end$next",
             SettingsHints.of(page("transition", 4, mapOf("transition_curve" to "ease_in_out"))),
         )
     }
