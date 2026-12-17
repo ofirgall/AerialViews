@@ -111,12 +111,12 @@ internal class DescriptionModelTest {
     }
 
     @Test
-    fun `long title and source are limited too`() {
+    fun `a long title is kept whole and a long source is limited`() {
         val d =
             DescriptionModel.describe(
                 media(AerialMediaSource.PI_PHOTOS, "word ".repeat(40).trim(), "", "Bing · " + "credit ".repeat(30)),
             )
-        assertTrue(d.title.length <= DescriptionModel.MAX_TITLE && d.title.endsWith("…"))
+        assertEquals("word ".repeat(40).trim(), d.title)
         assertTrue(d.source.length <= DescriptionModel.MAX_SOURCE && d.source.endsWith("…"))
     }
 

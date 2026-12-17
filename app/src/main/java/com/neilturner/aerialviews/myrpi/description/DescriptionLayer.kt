@@ -280,15 +280,9 @@ class DescriptionLayer(
             ) {
                 val shadow = shadowOf(look.infoShadow)
                 val font = fontOf(look.infoFont)
+                // The title is never cut: it wraps onto as many lines as it needs
                 FadeLine(
-                    AnnotatedString(
-                        InfoLook.fit(
-                            InfoLook.previewText(target.title, InfoLook.SAMPLE_TITLE, samples),
-                            DescriptionModel.MAX_TITLE,
-                            look.title,
-                            InfoLook.TITLE_SP,
-                        ),
-                    ),
+                    AnnotatedString(InfoLook.previewText(target.title, InfoLook.SAMPLE_TITLE, samples)),
                     look.title > 0f,
                     gate,
                     epoch,
@@ -299,7 +293,7 @@ class DescriptionLayer(
                         fontSize = look.title.sp,
                         shadow = shadow,
                     ),
-                    2,
+                    Int.MAX_VALUE,
                 )
                 FadeLine(
                     AnnotatedString(

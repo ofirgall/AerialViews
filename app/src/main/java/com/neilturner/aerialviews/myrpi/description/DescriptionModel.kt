@@ -9,10 +9,9 @@ import com.neilturner.aerialviews.myrpi.text.Titles
  * No Android UI in here, so it runs in plain JVM tests.
  */
 object DescriptionModel {
-    // Sized for the layer's ~60% width (about 576 dp on the TV): the title may take two lines at
-    // 34 sp, the description two at 18 sp and the source one at 13 sp. The layer's own maxLines
-    // is the second safety net.
-    const val MAX_TITLE = 64
+    // Sized for the layer's ~60% width (about 576 dp on the TV): the description may take two
+    // lines at 18 sp and the source one at 13 sp. The layer's own maxLines is the second safety
+    // net. The title is never shortened: it wraps onto as many lines as it needs.
     const val MAX_DESCRIPTION = 120
     const val MAX_SOURCE = 80
 
@@ -32,7 +31,7 @@ object DescriptionModel {
         }
 
         return DescriptionText(
-            title = shorten(cleaned.title, MAX_TITLE),
+            title = cleaned.title,
             description = shorten(description, MAX_DESCRIPTION),
             source = shorten(sourceOf(media), MAX_SOURCE),
             scene = meta.sceneLabel.ifEmpty { InfoLook.sceneLabel(meta.scene) },
