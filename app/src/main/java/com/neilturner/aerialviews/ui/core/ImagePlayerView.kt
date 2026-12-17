@@ -23,13 +23,13 @@ import com.neilturner.aerialviews.models.enums.ProgressBarLocation
 import com.neilturner.aerialviews.models.enums.ProgressBarType
 import com.neilturner.aerialviews.models.prefs.GeneralPrefs
 import com.neilturner.aerialviews.models.videos.AerialMedia
+import com.neilturner.aerialviews.myrpi.ahead.AheadConfig
 import com.neilturner.aerialviews.services.InputStreamFetcher
 import com.neilturner.aerialviews.ui.controls.ProgressBarEvent
 import com.neilturner.aerialviews.ui.controls.ProgressState
 import com.neilturner.aerialviews.ui.core.ImagePlayerHelper.buildGifDecoder
 import com.neilturner.aerialviews.ui.core.ImagePlayerHelper.buildOkHttpClient
 import com.neilturner.aerialviews.ui.helpers.BitmapHelper
-import com.neilturner.aerialviews.ui.screensaver.xml.ScreenController
 import com.neilturner.aerialviews.utils.FirebaseHelper
 import com.neilturner.aerialviews.utils.filename
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +52,16 @@ class ImagePlayerView : FrameLayout {
     private var listener: OnImagePlayerEventListener? = null
     private var finishedRunnable = Runnable { listener?.onImageFinished() }
     private var errorRunnable = Runnable { listener?.onImageError() }
+
+    // myrpi: loads a photo ahead of its turn (see myrpi/ahead). The photo is decoded and held until
+    // showPrepared() starts its timer and tells the screen it is there.
+    private var nearEndRunnable = Runnable { listener?.onImageNearEnd() }
+    private var holdUntilShown = false
+    private var decodedAhead = false
+
+    // The item whose load may still report in. A load that was stopped or replaced must not draw.
+    @Volatile
+    private var loadingMedia: AerialMedia? = null
 
     private val ioJob = SupervisorJob()
     private val mainJob = SupervisorJob()
@@ -108,7 +118,9 @@ class ImagePlayerView : FrameLayout {
         ioJob.cancel()
         mainJob.cancel()
         removeCallbacks(finishedRunnable)
+        removeCallbacks(nearEndRunnable)
         removeCallbacks(errorRunnable)
+        loadingMedia = null
         listener = null
     }
 
@@ -126,7 +138,24 @@ class ImagePlayerView : FrameLayout {
                 add(buildGifDecoder())
             }.build()
 
+    /** myrpi: decodes [media] but doesn't start it. [OnImagePlayerEventListener.onImageDecodedAhead] says when it is ready. */
+    fun prepareAhead(media: AerialMedia) {
+        holdUntilShown = true
+        decodedAhead = false
+        setImage(media)
+    }
+
+    /** myrpi: starts the photo that [prepareAhead] decoded, as if it had just loaded. */
+    fun showPrepared() {
+        holdUntilShown = false
+        if (decodedAhead) {
+            decodedAhead = false
+            runSetupFinishedRunnable()
+        }
+    }
+
     fun setImage(media: AerialMedia) {
+        loadingMedia = media
         ioScope.launch {
             val baseStream = ImagePlayerHelper.streamFromMedia(context, media)
             if (baseStream == null) {
@@ -210,16 +239,19 @@ class ImagePlayerView : FrameLayout {
                             // resetImageTransforms()
                         },
                         onSuccess = { image ->
+                            if (loadingMedia !== media) return@target
                             val drawable = image.asDrawable(resources)
                             blurHelper.update(drawable.takeIf { shouldShowBlurBackground(media, it) })
                             setForegroundDrawable(drawable)
                         },
                     ).listener(
                         onSuccess = { _, result ->
+                            if (loadingMedia !== media) return@listener
                             setScaleMode(result.image.width, result.image.height)
                             setupFinishedRunnable()
                         },
                         onError = { _, result ->
+                            if (loadingMedia !== media) return@listener
                             handleImageError(result.throwable)
                         },
                     ).build()
@@ -332,6 +364,10 @@ class ImagePlayerView : FrameLayout {
 
     fun stop() {
         removeCallbacks(finishedRunnable)
+        removeCallbacks(nearEndRunnable)
+        loadingMedia = null
+        holdUntilShown = false
+        decodedAhead = false
         setForegroundDrawable(null)
         pausedTimestamp = 0
         remainingDuration = 0
@@ -341,6 +377,7 @@ class ImagePlayerView : FrameLayout {
     fun pauseTimer() {
         pausedTimestamp = System.currentTimeMillis()
         removeCallbacks(finishedRunnable)
+        removeCallbacks(nearEndRunnable)
     }
 
     fun resumeTimer(pauseDuration: Long) {
@@ -348,6 +385,7 @@ class ImagePlayerView : FrameLayout {
             remainingDuration = maxOf(0, remainingDuration - pauseDuration)
             if (remainingDuration > 0) {
                 postDelayed(finishedRunnable, remainingDuration)
+                postDelayed(nearEndRunnable, (remainingDuration - AheadConfig.LEAD_MS).coerceAtLeast(0))
             } else {
                 // If time has expired, finish immediately
                 listener?.onImageFinished()
@@ -394,6 +432,11 @@ class ImagePlayerView : FrameLayout {
     }
 
     private fun runSetupFinishedRunnable() {
+        if (holdUntilShown) {
+            decodedAhead = true
+            listener?.onImageDecodedAhead()
+            return
+        }
         listener?.onImagePrepared()
 
         val duration = GeneralPrefs.slideshowSpeed.toLong() * 1000
@@ -406,6 +449,7 @@ class ImagePlayerView : FrameLayout {
         Timber.i("Delay: ${durationMinusFade.milliseconds}")
         if (progressBar) GlobalBus.post(ProgressBarEvent(ProgressState.START, 0, duration))
         postDelayed(finishedRunnable, durationMinusFade)
+        postDelayed(nearEndRunnable, (durationMinusFade - AheadConfig.LEAD_MS).coerceAtLeast(0))
     }
 
     private fun markBackgroundReady(token: Long) {
@@ -423,7 +467,7 @@ class ImagePlayerView : FrameLayout {
         post(errorRunnable)
     }
 
-    fun setOnPlayerListener(listener: ScreenController) {
+    fun setOnPlayerListener(listener: OnImagePlayerEventListener?) {
         this.listener = listener
     }
 
@@ -433,5 +477,11 @@ class ImagePlayerView : FrameLayout {
         fun onImageError()
 
         fun onImagePrepared()
+
+        /** myrpi: the photo has [AheadConfig.LEAD_MS] left, so the next item can start loading. */
+        fun onImageNearEnd() {}
+
+        /** myrpi: a photo loaded with [prepareAhead] is decoded and waiting. */
+        fun onImageDecodedAhead() {}
     }
 }

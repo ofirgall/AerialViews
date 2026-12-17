@@ -39,6 +39,7 @@ import com.neilturner.aerialviews.models.music.MusicPlaylist
 import com.neilturner.aerialviews.models.prefs.GeneralPrefs
 import com.neilturner.aerialviews.models.prefs.SonosPrefs
 import com.neilturner.aerialviews.models.videos.AerialMedia
+import com.neilturner.aerialviews.myrpi.ahead.AheadPlayback
 import com.neilturner.aerialviews.myrpi.description.DescriptionLayer
 import com.neilturner.aerialviews.myrpi.mix.MixController
 import com.neilturner.aerialviews.myrpi.mix.MixHost
@@ -172,6 +173,7 @@ class ScreenController(
             field = value
             // myrpi: the panel's Pause button shows the real state, also after Next or a new item
             panelStore?.dispatch(PanelEvent.PlaybackPaused(value))
+            ahead.onPausedChanged(value)
         }
     private var loopUntilSkipped = GeneralPrefs.loopUntilSkipped
     private var pauseStartTime: Long = 0
@@ -191,7 +193,31 @@ class ScreenController(
     private var userMutedVideo = !GeneralPrefs.playsVideoAudio
     private val cacheRepository = PlaylistCacheRepository(context)
     private lateinit var videoViewBinding: VideoViewBinding
-    private val imageViewBinding: ImageViewBinding
+    private var imageViewBinding: ImageViewBinding
+
+    // myrpi: loads the next item in a hidden second player before the dip (see myrpi/ahead)
+    private val videoStack: FrameLayout
+    private val aheadHost =
+        object : AheadPlayback.Host {
+            override val videoStack: ViewGroup get() = this@ScreenController.videoStack
+            override val imageRoot: View get() = imageViewBinding.root
+
+            override fun configure(player: VideoPlayerView) = player.setMuteState(forcedMuteVideo, userMutedVideo)
+
+            override fun pickItem(previous: Boolean): AerialMedia? {
+                if (!this@ScreenController::playlist.isInitialized) return null
+                return if (previous) playlist.previousItem() else playlist.nextItem()
+            }
+
+            override fun startDip(): Boolean {
+                if (!canSkip || blackOutMode || isStopped) return false
+                fadeOutCurrentItem(prepared = true)
+                return true
+            }
+
+            override fun commit(media: AerialMedia) = loadItem(media, prepared = true)
+        }
+    private val ahead = AheadPlayback(context, aheadHost)
     private val overlayViewBinding: OverlayViewBinding
     private val loadingView: View
     private val overlayView: View
@@ -272,6 +298,13 @@ class ScreenController(
             }
 
         installVideoView(videoRoot)
+
+        // myrpi: the video player lives in a stack, where a second one can join it
+        val videoRootParent = videoRoot.parent as? ViewGroup
+        val videoRootIndex = videoRootParent?.indexOfChild(videoRoot) ?: -1
+        videoRootParent?.removeView(videoRoot)
+        videoStack = FrameLayout(context).apply { addView(videoRoot) }
+        videoRootParent?.addView(videoStack, videoRootIndex)
 
         imageViewBinding = binding.imageView
         imageViewBinding.root.setBackgroundColor(backgroundPhotos)
@@ -566,11 +599,17 @@ class ScreenController(
         musicPlayer = null
     }
 
-    private fun loadItem(media: AerialMedia) {
+    private fun loadItem(
+        media: AerialMedia,
+        prepared: Boolean = false,
+    ) {
+        // myrpi: loading the old way drops whatever was prepared ahead
+        if (!prepared) ahead.cancel()
         // Reset pause state when loading new item
         isPaused = false
         pauseStartTime = 0
         currentMedia = media
+        if (prepared) takeOverPrepared(media)
         overlayStateStore.resetForNextMedia()
 
         if (media.uri.toString().contains("smb://")) {
@@ -613,7 +652,7 @@ class ScreenController(
 
         // Videos
         if (media.type == AerialMediaType.VIDEO) {
-            videoPlayer.setVideo(media)
+            if (!prepared) videoPlayer.setVideo(media)
             videoViewBinding.root.visibility = View.VISIBLE
             imageViewBinding.root.visibility = View.INVISIBLE
         }
@@ -623,7 +662,7 @@ class ScreenController(
             // A video that was skipped, trimmed or looping would otherwise keep playing behind the
             // photo, and its finish callbacks would advance the photo before its timer elapses.
             videoPlayer.suspendPlayback()
-            imagePlayer.setImage(media)
+            if (!prepared) imagePlayer.setImage(media)
             imageViewBinding.root.visibility = View.VISIBLE
             videoViewBinding.root.visibility = View.INVISIBLE
         }
@@ -636,8 +675,38 @@ class ScreenController(
         // Only a video has playback to start here: starting for a photo would resume the video
         // that was suspended above.
         if (media.type == AerialMediaType.VIDEO) {
-            videoPlayer.start()
+            if (prepared) startPrepared() else videoPlayer.start()
         }
+        if (prepared && media.type == AerialMediaType.IMAGE) {
+            imagePlayer.showPrepared()
+        }
+    }
+
+    /** myrpi: the player that loaded [media] ahead takes the place of the one on screen. */
+    private fun takeOverPrepared(media: AerialMedia) {
+        if (media.type == AerialMediaType.VIDEO) {
+            val old = videoViewBinding
+            old.videoPlayer.setOnPlayerListener(null)
+            old.videoPlayer.suspendPlayback()
+            videoViewBinding = ahead.swapVideo(old)
+            videoPlayer = videoViewBinding.videoPlayer
+            videoPlayer.setOnPlayerListener(this)
+            videoPlayer.setMuteState(forcedMuteVideo, userMutedVideo)
+            // The metadata overlays hold a reference to the player for POI timings.
+            renderMetadataOverlays(overlayStateStore.uiState.value)
+        } else {
+            imagePlayer.setOnPlayerListener(null)
+            imageViewBinding = ahead.swapImage(imageViewBinding)
+            imagePlayer = imageViewBinding.imagePlayer
+            imagePlayer.setOnPlayerListener(this)
+        }
+    }
+
+    /** myrpi: the video loaded ahead was ready before the dip, so there is no "prepared" event to wait for. */
+    private fun startPrepared() {
+        videoPlayer.activateAhead()
+        ahead.takeMetadata()?.let { onVideoMetadataExtracted(it) }
+        if (!blackOutMode) fadeInNextItem()
     }
 
     private fun fadeOutLoadingText() {
@@ -713,8 +782,10 @@ class ScreenController(
             }.start()
     }
 
-    private fun fadeOutCurrentItem() {
+    private fun fadeOutCurrentItem(prepared: Boolean = false) {
         if (!canSkip) return
+        // myrpi: the dip starts when the next item is ready, not now
+        if (!prepared && aheadTakesOver()) return
         canSkip = false
 
         overlayHelper.findOverlay<MetadataOverlay>().forEach {
@@ -751,6 +822,11 @@ class ScreenController(
                 isPaused = false
                 pauseStartTime = 0
 
+                if (prepared) {
+                    if (blackOutMode) ahead.cancel() else ahead.onDipFinished()
+                    return@withEndAction
+                }
+
                 if (!blackOutMode) {
                     val wasExplicitSkip = explicitSkip
                     val loadPreviousItem = previousItem
@@ -769,6 +845,22 @@ class ScreenController(
                     previousItem = false
                 }
             }.start()
+    }
+
+    /**
+     * myrpi: hands a change of item to [ahead], which loads the next item first. False means the
+     * old way applies: in blackout, with no playlist, or when an item loops until skipped.
+     */
+    private fun aheadTakesOver(): Boolean {
+        if (blackOutMode || isStopped) return false
+        if (!this::playlist.isInitialized || playlist.size == 0) return false
+        val explicit = explicitSkip
+        if (!explicit && loopUntilSkipped) return false
+        val previous = previousItem
+        explicitSkip = false
+        previousItem = false
+        ahead.changeItem(explicit, previous)
+        return true
     }
 
     private fun replayCurrentItem() {
@@ -885,6 +977,7 @@ class ScreenController(
         isStopped = true
         mix?.stop()
         removePanelListener?.invoke()
+        ahead.release()
 
         if (GeneralPrefs.playlistCache) {
             // ExoPlayer must be accessed on the main thread
@@ -930,6 +1023,7 @@ class ScreenController(
             ) {
                 if (isStopped) return
                 this@ScreenController.playlist = playlist
+                ahead.playlistReplaced()
                 if (skipCurrent) skipItem()
             }
         }
@@ -956,6 +1050,8 @@ class ScreenController(
     }
 
     fun skipItem(previous: Boolean = false) {
+        // myrpi: a press during a fade is dropped, and must not leave its direction behind
+        if (!canSkip) return
         explicitSkip = true
         previousItem = previous
         fadeOutCurrentItem()
@@ -985,6 +1081,7 @@ class ScreenController(
         blackOutSource = source
         sleepTimerJob?.cancel()
         canSkip = false
+        ahead.cancel()
 
         loadingView.animate().cancel()
         loadingView.setBackgroundColor(Color.BLACK)
@@ -1210,6 +1307,7 @@ class ScreenController(
         videoPlayer = videoViewBinding.videoPlayer
         videoPlayer.setOnPlayerListener(this)
         videoPlayer.setMuteState(forcedMuteVideo, userMutedVideo)
+        videoPlayer.setSurfaceOnTop(true)
     }
 
     private fun recreateVideoPlayer() {
@@ -1250,6 +1348,14 @@ class ScreenController(
         }
 
         fadeOutCurrentItem()
+    }
+
+    override fun onVideoNearEnd() {
+        if (!blackOutMode && !loopUntilSkipped && PlaybackCallbacks.videoEventAppliesTo(currentMedia?.type)) ahead.nearEnd()
+    }
+
+    override fun onImageNearEnd() {
+        if (!blackOutMode && !loopUntilSkipped && currentMedia?.type == AerialMediaType.IMAGE) ahead.nearEnd()
     }
 
     override fun onVideoPrepared() {
