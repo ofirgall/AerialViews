@@ -31,11 +31,18 @@ sealed interface PanelSource {
 
 enum class PanelScene { NATURE, SEA, BEACH, CITY, SPACE, AERIAL, ABSTRACT }
 
-/** The top line, left to right. */
-enum class PanelButton { PAUSE, SOURCE_SETTINGS, APPEARANCE, OPEN_DEFAULT }
+/** The bar's buttons, left to right. */
+enum class PanelButton { PAUSE, SOURCES, SETTINGS, GOOGLE_SCREENSAVER }
 
-/** What sits under the top line: nothing, the source cards, or the Appearance list. */
-enum class PanelPage { TOP, SOURCES, APPEARANCE }
+/**
+ * What is open. BAR is just the bar. SOURCES is the bottom sheet under the bar. SETTINGS_LIST and
+ * SETTINGS_PAGE are the right side panel (the category list, and one category's rows); the bar is
+ * not on screen then.
+ */
+enum class PanelPage { BAR, SOURCES, SETTINGS_LIST, SETTINGS_PAGE }
+
+/** Which of the two drawings is on screen: the bottom sheet or the right side panel. They never show together. */
+enum class PanelSurface { BAR, SIDE }
 
 /** One thing that can be selected in the panel. */
 sealed interface PanelItem {
@@ -51,66 +58,36 @@ sealed interface PanelItem {
         val scene: PanelScene,
     ) : PanelItem
 
-    /** Row [index] of the Appearance page (counting only settings, not headings). */
-    data class Setting(
+    /** Category [index] of the Settings list. */
+    data class Category(
         val index: Int,
+    ) : PanelItem
+
+    /** A row of a category page: an [AppearanceSettings.Stepped] or [AppearanceSettings.Toggle]. */
+    data class Setting(
+        val setting: Any,
     ) : PanelItem
 }
 
 /**
- * Position: [row] 0 is always the top line (and [col] its button). On the SOURCES page rows 1 to 3
- * are the video cards, the photo cards and the scene chips. On the APPEARANCE page row `n` is
- * setting `n - 1`, with [col] 0.
+ * Position on the BAR and SOURCES pages: [row] 0 is always the bar (and [col] its button). On the
+ * SOURCES page rows 1 to 3 are the video cards, the photo cards and the scene chips. Settings keeps
+ * its own position in [PanelState.category] and [PanelState.settingsRow].
  */
 data class PanelSelection(
     val row: Int,
     val col: Int,
 )
 
-/** The Appearance page as a flat list: group headings between the settings. */
-object AppearanceLayout {
-    sealed interface Entry {
-        data class Heading(
-            val text: String,
-        ) : Entry
-
-        /** [setting] is an [AppearanceSettings.Stepped] or [AppearanceSettings.Toggle]. */
-        data class Row(
-            val index: Int,
-            val setting: Any,
-        ) : Entry
-    }
-
-    val entries: List<Entry> =
-        buildList {
-            var n = 0
-            for ((group, settings) in AppearanceSettings.groups) {
-                add(Entry.Heading(group))
-                for (setting in settings) add(Entry.Row(n++, setting))
-            }
-        }
-
-    val rows: List<Any> = entries.filterIsInstance<Entry.Row>().map { it.setting }
-
-    /** How many entries (headings count) are drawn at once: they fit a 960x540 dp screen under the top line. */
-    const val VISIBLE = 7
-
-    fun flatIndex(row: Int): Int = entries.indexOfFirst { it is Entry.Row && it.index == row }
-
-    /** The first drawn entry that keeps setting [row] in view, starting from [top]; a group's first row shows its heading too. */
-    fun scrollTop(
-        top: Int,
-        row: Int,
-    ): Int {
-        val flat = flatIndex(row)
-        val need = if (flat > 0 && entries[flat - 1] is Entry.Heading) flat - 1 else flat
-        return when {
-            need < top -> need
-            flat > top + VISIBLE - 1 -> flat - VISIBLE + 1
-            else -> top
-        }.coerceIn(0, maxOf(0, entries.size - VISIBLE))
-    }
-}
+/** Where a panel that timed out was, so opening it again soon puts the user back there. */
+data class PanelResume(
+    val page: PanelPage,
+    val selection: PanelSelection,
+    val category: Int,
+    val row: Int,
+    /** When the panel closed. */
+    val at: Long,
+)
 
 object PanelLayout {
     const val ROW_BUTTONS = 0
@@ -124,15 +101,7 @@ object PanelLayout {
 
     val opening = PanelSelection(ROW_BUTTONS, 0)
 
-    /** The page a top-line button opens, if it opens one. */
-    fun pageOf(button: PanelButton): PanelPage =
-        when (button) {
-            PanelButton.SOURCE_SETTINGS -> PanelPage.SOURCES
-            PanelButton.APPEARANCE -> PanelPage.APPEARANCE
-            else -> PanelPage.TOP
-        }
-
-    fun buttonOf(page: PanelPage): PanelButton? = buttons.firstOrNull { it != PanelButton.PAUSE && pageOf(it) == page }
+    fun colOf(button: PanelButton) = buttons.indexOf(button)
 
     /** [photoCards] are the cards in the photo row; their number changes when the feed loads. */
     fun rowSize(
@@ -142,19 +111,14 @@ object PanelLayout {
     ): Int =
         when {
             row == ROW_BUTTONS -> buttons.size
-            page == PanelPage.APPEARANCE -> 1
+            page != PanelPage.SOURCES -> 1
             row == ROW_VIDEOS -> videoSources.size
             row == ROW_PHOTOS -> photoCards
             else -> scenes.size
         }
 
-    /** Rows of a page, the top line included. */
-    fun rows(page: PanelPage): Int =
-        when (page) {
-            PanelPage.TOP -> 1
-            PanelPage.SOURCES -> 4
-            PanelPage.APPEARANCE -> 1 + AppearanceLayout.rows.size
-        }
+    /** Rows of the bar and Sources pages, the bar included. */
+    fun rows(page: PanelPage): Int = if (page == PanelPage.SOURCES) 4 else 1
 }
 
 /** What is known about a source: how many items it has (null = unknown) and whether it can be used. */
@@ -166,11 +130,13 @@ data class SourceInfo(
 data class PanelState(
     val open: Boolean = false,
     val selection: PanelSelection = PanelLayout.opening,
-    val page: PanelPage = PanelPage.TOP,
-    /** Appearance values by setting key (a toggle is "true" or "false"); a missing key means its default. */
+    val page: PanelPage = PanelPage.BAR,
+    /** The category selected in the Settings list, or open on its page; an index into [AppearanceSettings.categories]. */
+    val category: Int = 0,
+    /** The row each category page last had selected this session, by category index. */
+    val rowMemory: Map<Int, Int> = emptyMap(),
+    /** Settings values by setting key (a toggle is "true" or "false"); a missing key means its default. */
     val appearance: Map<String, String> = emptyMap(),
-    /** First drawn entry of the Appearance list ([AppearanceLayout.entries]). */
-    val appearanceTop: Int = 0,
     /** False without the permission or Google's dream: the button says "Not available". */
     val defaultSaverAvailable: Boolean = true,
     /** Video sources, and the photo sources that are on (only ones in [photoIds]). */
@@ -190,6 +156,11 @@ data class PanelState(
     val message: String? = null,
     /** Time (ms) of the last button press while open, or of opening. */
     val lastInputAt: Long = 0L,
+    /** When a slider last stepped and when a selection last moved, for the throttle on held keys; null = not yet. */
+    val lastStepAt: Long? = null,
+    val lastMoveAt: Long? = null,
+    /** Set by an idle close inside Sources or Settings; [PanelReducer] restores it on an open within [RESUME_MS]. */
+    val resume: PanelResume? = null,
     /** Choices as they were when the panel opened, to tell on close what changed. */
     val sourcesAtOpen: Set<PanelSource> = sourcesOn,
     val scenesAtOpen: Set<PanelScene> = scenesOn,
@@ -206,18 +177,39 @@ data class PanelState(
 
     fun rowSize(row: Int): Int = PanelLayout.rowSize(page, row, photoCards.size)
 
+    val surface: PanelSurface
+        get() = if (page == PanelPage.SETTINGS_LIST || page == PanelPage.SETTINGS_PAGE) PanelSurface.SIDE else PanelSurface.BAR
+
+    /** The rows of the open category page. */
+    val categoryRows: List<Any> get() = AppearanceSettings.categories[category].settings
+
+    /** The selected row of the open category page. */
+    val settingsRow: Int get() = rowMemory[category] ?: 0
+
+    /** How long the panel may sit untouched before it closes: short on the bar, long where there is something to read or set. */
+    val idleLimitMs: Long get() = if (page == PanelPage.BAR) BAR_IDLE_MS else PAGE_IDLE_MS
+
     val selectedItem: PanelItem
         get() =
             when {
+                page == PanelPage.SETTINGS_LIST -> PanelItem.Category(category)
+                page == PanelPage.SETTINGS_PAGE -> PanelItem.Setting(categoryRows[settingsRow])
                 selection.row == PanelLayout.ROW_BUTTONS -> PanelItem.Button(PanelLayout.buttons[selection.col])
-                page == PanelPage.APPEARANCE -> PanelItem.Setting(selection.row - 1)
                 selection.row == PanelLayout.ROW_VIDEOS -> PanelItem.Source(PanelLayout.videoSources[selection.col])
                 selection.row == PanelLayout.ROW_PHOTOS -> PanelItem.Source(photoCards[selection.col])
                 else -> PanelItem.Scene(PanelLayout.scenes[selection.col])
             }
 
     companion object {
-        const val IDLE_LIMIT_MS = 10_000L
+        const val BAR_IDLE_MS = 10_000L
+        const val PAGE_IDLE_MS = 60_000L
+
+        /** An idle close is undone by opening within this long. */
+        const val RESUME_MS = 60_000L
+
+        /** Held Left or Right steps a slider at most every this many ms; held Up or Down moves every [MOVE_REPEAT_MS]. */
+        const val STEP_REPEAT_MS = 200L
+        const val MOVE_REPEAT_MS = 120L
         const val MSG_ONE_SOURCE = "One source is needed"
         const val MSG_NOT_AVAILABLE = "Not available"
         const val MSG_LOADING = "The photos are still loading"

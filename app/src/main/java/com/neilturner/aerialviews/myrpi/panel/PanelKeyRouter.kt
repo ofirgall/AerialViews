@@ -51,7 +51,7 @@ class PanelKeyRouter(
         if (store.isOpen) {
             held.add(keyCode)
             if (repeatCount > 0 && keyCode == openingKey) return true
-            store.dispatch(PanelEvent.Key(keyCode, store.clock()))
+            store.dispatch(PanelEvent.Key(keyCode, store.clock(), repeat = repeatCount > 0))
             return true
         }
         if (keyCode in held) return true // repeat of a key the panel took before it closed

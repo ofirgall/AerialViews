@@ -6,6 +6,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -82,7 +83,7 @@ class PanelKeyRouterTest {
         assertTrue(down(KEYCODE_DPAD_RIGHT))
         assertTrue(up(KEYCODE_DPAD_RIGHT))
         assertEquals(1, store.state.value.selection.col)
-        assertTrue(down(KEYCODE_DPAD_CENTER)) // opens Source settings
+        assertTrue(down(KEYCODE_DPAD_CENTER)) // opens Sources
         assertTrue(up(KEYCODE_DPAD_CENTER))
         assertTrue(down(KEYCODE_DPAD_CENTER)) // first card
         assertTrue(up(KEYCODE_DPAD_CENTER))
@@ -101,6 +102,31 @@ class PanelKeyRouterTest {
         assertTrue(down(KEYCODE_BACK))
         assertTrue(store.isOpen)
         assertTrue(up(KEYCODE_BACK))
+    }
+
+    @Test
+    fun `the repeat count reaches the reducer as a repeat flag`() {
+        val title = AppearanceSettings.TITLE_SIZE
+        open()
+        // Settings, the Info page, the Title slider (Medium)
+        for (k in listOf(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER)) {
+            down(k)
+            up(k)
+        }
+        now = 1_000
+        down(KEYCODE_DPAD_LEFT) // first press: steps at once
+        assertEquals("s", store.state.value.stepped(title))
+        now = 1_050
+        down(KEYCODE_DPAD_LEFT, 1) // repeat 50 ms later: held back
+        assertEquals("s", store.state.value.stepped(title))
+        now = 1_200
+        down(KEYCODE_DPAD_LEFT, 2) // repeat 200 ms after the step
+        assertEquals("off", store.state.value.stepped(title))
+        // A second press 10 ms later is a new press, not a repeat, so it isn't throttled
+        up(KEYCODE_DPAD_LEFT)
+        now = 1_210
+        down(KEYCODE_DPAD_RIGHT)
+        assertEquals("s", store.state.value.stepped(title))
     }
 
     @Test

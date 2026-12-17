@@ -1,5 +1,6 @@
 package com.neilturner.aerialviews.myrpi.panel
 
+import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
@@ -39,11 +40,13 @@ class PanelStoreTest {
 
     private fun key(code: Int) = store.dispatch(PanelEvent.Key(code, 0))
 
+    /** Settings, the first category (Info), its first row (Title) selected. */
     private fun openAppearance() {
         store.dispatch(PanelEvent.Open(0))
         key(KEYCODE_DPAD_RIGHT)
         key(KEYCODE_DPAD_RIGHT)
-        key(KEYCODE_DPAD_CENTER)
+        key(KEYCODE_DPAD_CENTER) // the category list
+        key(KEYCODE_DPAD_CENTER) // Info
     }
 
     @Test
@@ -61,7 +64,15 @@ class PanelStoreTest {
     fun `a toggle is saved as a boolean`() {
         store.bind(fake, null)
         openAppearance()
-        repeat(AppearanceLayout.rows.indexOf(AppearanceSettings.LOOP_VIDEO)) { key(KEYCODE_DPAD_DOWN) }
+        key(KEYCODE_BACK)
+        repeat(3) { key(KEYCODE_DPAD_DOWN) }
+        key(KEYCODE_DPAD_CENTER) // Timing
+        repeat(
+            AppearanceSettings.categories
+                .last()
+                .settings
+                .indexOf(AppearanceSettings.LOOP_VIDEO),
+        ) { key(KEYCODE_DPAD_DOWN) }
         key(KEYCODE_DPAD_CENTER)
         assertEquals(true, fake.toggles["loop_until_skipped"])
     }
