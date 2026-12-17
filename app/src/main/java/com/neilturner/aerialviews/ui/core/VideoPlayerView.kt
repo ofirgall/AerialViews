@@ -14,11 +14,15 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.neilturner.aerialviews.R
 import com.neilturner.aerialviews.models.enums.AerialMediaSource
+import com.neilturner.aerialviews.models.enums.LimitLongerVideos
 import com.neilturner.aerialviews.models.enums.ProgressBarLocation
 import com.neilturner.aerialviews.models.enums.ProgressBarType
 import com.neilturner.aerialviews.models.prefs.GeneralPrefs
 import com.neilturner.aerialviews.models.videos.AerialMedia
 import com.neilturner.aerialviews.myrpi.ahead.AheadConfig
+import com.neilturner.aerialviews.myrpi.ahead.EndAction
+import com.neilturner.aerialviews.myrpi.ahead.ItemTiming
+import com.neilturner.aerialviews.myrpi.appearance.SharedPrefsAppearanceStore
 import com.neilturner.aerialviews.services.philips.PhilipsMediaCodecAdapterFactory
 import com.neilturner.aerialviews.ui.controls.ProgressBarEvent
 import com.neilturner.aerialviews.ui.controls.ProgressState
@@ -59,6 +63,10 @@ class VideoPlayerView
 
         // myrpi: tells the screen the next item should start loading (see myrpi/ahead)
         private val nearEndRunnable = Runnable { listener?.onVideoNearEnd() }
+
+        // myrpi: the longest video and Loop video, read from the settings at each use (see ItemTiming)
+        private val timing by lazy { ItemTiming(SharedPrefsAppearanceStore(context)) }
+        private val loopRunnable = Runnable { loopBack() }
         private var aheadPending = false
         private var aheadFrameRendered = false
         private var aheadReported = false
@@ -131,6 +139,7 @@ class VideoPlayerView
             // Clear all callbacks to prevent context references
             removeCallbacks(almostFinishedRunnable)
             removeCallbacks(nearEndRunnable)
+            removeCallbacks(loopRunnable)
             removeCallbacks(canChangePlaybackSpeedRunnable)
             removeCallbacks(onErrorRunnable)
             stopStallWatchdog()
@@ -144,6 +153,7 @@ class VideoPlayerView
             // A pending finish timer belongs to the previous video, not this one.
             removeCallbacks(almostFinishedRunnable)
             removeCallbacks(nearEndRunnable)
+            removeCallbacks(loopRunnable)
             stopStallWatchdog()
             state = VideoState() // Reset params for each video
             state.type = media.source
@@ -256,6 +266,7 @@ class VideoPlayerView
             pausedTimestamp = System.currentTimeMillis()
             removeCallbacks(almostFinishedRunnable)
             removeCallbacks(nearEndRunnable)
+            removeCallbacks(loopRunnable)
             stopStallWatchdog()
         }
 
@@ -275,6 +286,7 @@ class VideoPlayerView
         fun suspendPlayback() {
             removeCallbacks(almostFinishedRunnable)
             removeCallbacks(nearEndRunnable)
+            removeCallbacks(loopRunnable)
             stopStallWatchdog()
             exoPlayer.playWhenReady = false
         }
@@ -282,6 +294,7 @@ class VideoPlayerView
         fun stop() {
             removeCallbacks(almostFinishedRunnable)
             removeCallbacks(nearEndRunnable)
+            removeCallbacks(loopRunnable)
             stopStallWatchdog()
             exoPlayer.stop()
         }
@@ -352,7 +365,8 @@ class VideoPlayerView
                         // swapped out like a clip: reloading is what shows the black flash.
                         Timber.i("Live stream ended, not treating it as the end of the item")
                     } else if (player?.repeatMode == Player.REPEAT_MODE_OFF) {
-                        listener?.onVideoAlmostFinished()
+                        // myrpi: with Loop video a video that reached its end starts again
+                        if (loops()) loopBack() else listener?.onVideoAlmostFinished()
                     }
                 }
 
@@ -384,6 +398,18 @@ class VideoPlayerView
                     player?.repeatMode = Player.REPEAT_MODE_ALL
                 } else {
                     player?.repeatMode = Player.REPEAT_MODE_OFF
+                }
+
+                // myrpi: the item ends at the shorter of its length and the longest-video setting,
+                // read now rather than from the cached preferences. Streams and the upstream
+                // segment and short-video-loop modes keep their own ends.
+                if (state.startPosition == 0L &&
+                    exoPlayer.duration > 0 &&
+                    !isLiveStream &&
+                    player?.repeatMode == Player.REPEAT_MODE_OFF &&
+                    GeneralPrefs.limitLongerVideos == LimitLongerVideos.LIMIT
+                ) {
+                    state.endPosition = ItemTiming.endMs(exoPlayer.duration, timing.videoLimitMs())
                 }
 
                 state.prepared = true
@@ -457,6 +483,7 @@ class VideoPlayerView
             super.onPlayerError(error)
             removeCallbacks(almostFinishedRunnable)
             removeCallbacks(nearEndRunnable)
+            removeCallbacks(loopRunnable)
             stopStallWatchdog()
 
             if (retryWithoutSeparateAudio()) return
@@ -635,6 +662,7 @@ class VideoPlayerView
         private fun setupAlmostFinishedRunnable() {
             removeCallbacks(almostFinishedRunnable)
             removeCallbacks(nearEndRunnable)
+            removeCallbacks(loopRunnable)
 
             // Nothing to count down when there is no end position: a live stream would be cut off
             // mid-play, and media that reported no duration never had a reliable length to trust.
@@ -690,8 +718,11 @@ class VideoPlayerView
                 )
             }
 
-            if (GeneralPrefs.loopUntilSkipped) {
-                Timber.i("Looping until skipped, so no finish timer is scheduled")
+            if (loops()) {
+                // myrpi: no ending: the video goes back to its start when its time is up
+                val wait = PlaybackTiming.mediaToWallClock(duration - progress, speed).coerceAtLeast(PlaybackTiming.MIN_FINISH_DELAY_MS)
+                Timber.i("Looping until skipped, back to the start in: ${wait.milliseconds}")
+                postDelayed(loopRunnable, wait)
             } else {
                 Timber.i("Video will finish in: ${delay.milliseconds}")
                 postDelayed(almostFinishedRunnable, delay)
@@ -742,6 +773,19 @@ class VideoPlayerView
             }
 
             postDelayed(stallCheckRunnable, StallTracker.SAMPLE_INTERVAL_MS)
+        }
+
+        /** myrpi: Loop video is on, as the settings say right now. */
+        private fun loops() = ItemTiming.endAction(isVideo = true, loop = timing.loopVideo()) == EndAction.LOOP
+
+        /** myrpi: seeks to the start instead of ending the item, and counts down again. */
+        private fun loopBack() {
+            if (isDestroyed) return
+            Timber.i("Looping: back to ${state.startPosition.milliseconds}")
+            exoPlayer.seekTo(state.startPosition)
+            exoPlayer.playWhenReady = true
+            state.loopCount = 0
+            setupAlmostFinishedRunnable()
         }
 
         /** Re-evaluates the finish timer, for example after the loop-until-skipped toggle changes. */

@@ -48,8 +48,14 @@ class AheadPlayback(
         /** Starts the fade to black; false if it can't start now. */
         fun startDip(): Boolean
 
-        /** The screen is black: put [media], loaded ahead, on screen. */
+        /**
+         * The screen is black: put [media], loaded ahead, on screen. This is the point where the next
+         * item appears (and where the info block can swap its text); [startDip] is where the dip starts.
+         */
         fun commit(media: AerialMedia)
+
+        /** Lets go of the photo held in the player that isn't showing one (a video is on screen). */
+        fun releaseIdlePhoto()
     }
 
     private val machine = AheadMachine(this, config)
@@ -60,6 +66,15 @@ class AheadPlayback(
     private var hiddenImage: ImageViewBinding? = null
     private var preparingTicket = 0
     private var metadata: ExtractedVideoMetadata? = null
+
+    // The item just left, still in a player (paused where it was left, or a decoded photo). It is in
+    // the hidden player of its type if the item now on screen has that type too; otherwise it never
+    // moved, and is still in the screen's own player of its type ([keptInOwn]).
+    private var kept: AerialMedia? = null
+    private var keptInOwn = false
+
+    // Set while the item being put on screen is the kept one, in the player that is already its own
+    private var restoreInPlace = false
 
     // What the screen tells us
 
@@ -77,6 +92,17 @@ class AheadPlayback(
 
     fun nearEnd() = machine.nearEnd()
 
+    /** [media] was put on screen the old way (the first item, an error, blackout over): the next one loads soon. */
+    fun shown(media: AerialMedia) = machine.shown(media)
+
+    /** The screen's own video player was replaced; a video held in it is gone. */
+    fun ownVideoReplaced() {
+        if (kept?.type == AerialMediaType.VIDEO && keptInOwn) {
+            kept = null
+            machine.keptLost()
+        }
+    }
+
     fun onPausedChanged(paused: Boolean) = machine.onPausedChanged(paused)
 
     fun playlistReplaced() = machine.playlistReplaced()
@@ -88,6 +114,7 @@ class AheadPlayback(
 
     fun release() {
         machine.release()
+        kept = null
         timers.values.forEach { handler.removeCallbacks(it) }
         hiddenVideo?.let {
             it.videoPlayer.release()
@@ -103,10 +130,17 @@ class AheadPlayback(
 
     /** Puts the prepared video player on screen; [active] is the one that was, and becomes the hidden one. */
     fun swapVideo(active: VideoViewBinding): VideoViewBinding {
-        val prepared = checkNotNull(hiddenVideo) { "No video was prepared" }
-        hiddenVideo = active
-        active.root.visibility = View.INVISIBLE
-        active.videoPlayer.setSurfaceOnTop(false)
+        val prepared =
+            if (restoreInPlace) {
+                restoreInPlace = false
+                active
+            } else {
+                checkNotNull(hiddenVideo) { "No video was prepared" }.also {
+                    hiddenVideo = active
+                    active.root.visibility = View.INVISIBLE
+                    active.videoPlayer.setSurfaceOnTop(false)
+                }
+            }
         prepared.videoPlayer.setSurfaceOnTop(true)
         prepared.root.visibility = View.VISIBLE
         prepared.root.bringToFront()
@@ -115,6 +149,10 @@ class AheadPlayback(
     }
 
     fun swapImage(active: ImageViewBinding): ImageViewBinding {
+        if (restoreInPlace) {
+            restoreInPlace = false
+            return active
+        }
         val prepared = checkNotNull(hiddenImage) { "No photo was prepared" }
         hiddenImage = active
         active.root.visibility = View.INVISIBLE
@@ -169,7 +207,33 @@ class AheadPlayback(
 
     override fun startDip(item: AerialMedia): Boolean = host.startDip()
 
-    override fun commit(item: AerialMedia) = host.commit(item)
+    override fun commit(
+        item: AerialMedia,
+        left: AerialMedia?,
+    ) {
+        val takingKept = kept != null && item == kept
+        restoreInPlace = takingKept && keptInOwn
+        kept = null
+        host.commit(item)
+        restoreInPlace = false
+        kept = left
+        keptInOwn = left != null && left.type != item.type
+    }
+
+    override fun discardKept(item: AerialMedia) {
+        val held = kept ?: return
+        kept = null
+        // A held video keeps its decoder, as a hidden player always has; a photo's bitmap is freed
+        if (held.type != AerialMediaType.IMAGE) return
+        if (keptInOwn) {
+            host.releaseIdlePhoto()
+        } else {
+            hiddenImage?.let {
+                it.imagePlayer.setOnPlayerListener(null)
+                it.imagePlayer.stop()
+            }
+        }
+    }
 
     override fun schedule(
         timer: AheadTimer,

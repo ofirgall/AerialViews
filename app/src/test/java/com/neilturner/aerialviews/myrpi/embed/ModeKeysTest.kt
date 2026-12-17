@@ -6,7 +6,9 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import android.view.KeyEvent.KEYCODE_ENTER
 import android.view.KeyEvent.KEYCODE_MENU
+import android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
 import com.neilturner.aerialviews.myrpi.panel.PanelKeyRouter
 import com.neilturner.aerialviews.myrpi.panel.PanelStore
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -65,12 +67,36 @@ class ModeKeysTest {
     }
 
     @Test
-    fun `behind rows, panel closed - OK is used and does nothing`() {
+    fun `behind rows, panel closed - OK, Enter and Numpad Enter are not used, press and release, so the launcher gets them`() {
         val k = keys(PlaybackMode.BEHIND_ROWS)
-        assertEquals(KeyResult(true), k.press(KEYCODE_DPAD_CENTER))
-        assertEquals(KeyResult(true), k.release(KEYCODE_DPAD_CENTER))
+        for (key in listOf(KEYCODE_DPAD_CENTER, KEYCODE_ENTER, KEYCODE_NUMPAD_ENTER)) {
+            assertEquals(KeyResult(false), k.press(key), "press $key")
+            assertEquals(KeyResult(false), k.onKey(true, key, 2), "repeat $key")
+            assertEquals(KeyResult(false), k.release(key), "release $key")
+        }
         assertTrue(skips.isEmpty())
         assertFalse(store.isOpen)
+    }
+
+    @Test
+    fun `behind rows - OK pressed before the panel opened has its release left to the launcher, even if the panel is open by then`() {
+        val k = keys(PlaybackMode.BEHIND_ROWS)
+        assertEquals(KeyResult(false), k.press(KEYCODE_DPAD_CENTER))
+        k.openPanel()
+        assertEquals(KeyResult(false), k.release(KEYCODE_DPAD_CENTER))
+        assertTrue(store.isOpen)
+        // The next OK is the panel's again, press and release
+        assertTrue(k.press(KEYCODE_DPAD_CENTER).used)
+        assertTrue(k.release(KEYCODE_DPAD_CENTER).used)
+    }
+
+    @Test
+    fun `behind rows - OK pressed with the panel open is the panel's, and its release stays the panel's after it closes`() {
+        val k = keys(PlaybackMode.BEHIND_ROWS)
+        k.openPanel()
+        assertTrue(k.press(KEYCODE_DPAD_CENTER).used)
+        now = 10_000 // the panel is left alone and closes
+        assertTrue(k.release(KEYCODE_DPAD_CENTER).used)
     }
 
     @Test

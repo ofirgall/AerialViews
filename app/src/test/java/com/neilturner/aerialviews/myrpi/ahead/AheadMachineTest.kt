@@ -17,6 +17,7 @@ private class Fake(
     private val timers = mutableMapOf<AheadTimer, Long>()
     var tickets = mutableMapOf<String, Int>()
     var dipAccepted = true
+    val lefts = mutableListOf<String?>()
     val machine = AheadMachine(this, config)
 
     val onScreen get() = playlist[cursor]
@@ -49,8 +50,16 @@ private class Fake(
         return dipAccepted
     }
 
-    override fun commit(item: String) {
+    override fun commit(
+        item: String,
+        left: String?,
+    ) {
         events += "commit $item"
+        lefts += left
+    }
+
+    override fun discardKept(item: String) {
+        events += "discardKept $item"
     }
 
     override fun schedule(
@@ -356,20 +365,18 @@ class AheadMachineTest {
     }
 
     @Test
-    @DisplayName("presses and endings during the dip are ignored")
-    fun ignoredDuringDip() {
+    @DisplayName("an item ending during the dip is ignored, and a press is not lost")
+    fun duringDip() {
         val f = Fake()
         f.machine.skip(Direction.NEXT)
         f.ready("b")
-        f.machine.skip(Direction.PREVIOUS)
-        f.machine.skip(Direction.NEXT)
         f.machine.finished()
         f.machine.nearEnd()
         assertEquals(listOf("prepare b", "dip b"), f.steps())
         f.machine.onDipFinished()
         assertEquals("commit b", f.steps().last())
         // after the switch everything starts over
-        f.machine.nearEnd()
+        f.machine.skip(Direction.NEXT)
         assertEquals("prepare c", f.steps().last())
     }
 
@@ -462,5 +469,253 @@ class AheadMachineTest {
         f.machine.skip(Direction.NEXT)
         assertEquals(emptyList<String>(), f.steps())
         assertEquals(AheadPhase.PREPARING, f.machine.phase)
+    }
+
+    // ---- the item just left, and the next one loaded ahead ----------------------------------
+
+    /** a on screen (shown the old way), then Next to b, committed: a is held in the hidden player. */
+    private fun afterNextTo_b(): Fake {
+        val f = Fake()
+        f.machine.shown("a")
+        f.machine.skip(Direction.NEXT)
+        f.ready("b")
+        f.machine.onDipFinished()
+        return f
+    }
+
+    @Test
+    @DisplayName("after a switch the item just left is held, and the commit says what was left")
+    fun leftItemHeld() {
+        val f = afterNextTo_b()
+        assertEquals(listOf("prepare b", "dip b", "commit b"), f.steps())
+        assertEquals(listOf<String?>("a"), f.lefts)
+        assertEquals("a", f.machine.keptItem)
+    }
+
+    @Test
+    @DisplayName("Right: after the window the next item is loaded at once, so Right starts the dip without preparing")
+    fun rightAfterWindow() {
+        val f = afterNextTo_b()
+        f.advance(7_999)
+        assertEquals(listOf("prepare b", "dip b", "commit b"), f.steps())
+        f.advance(1)
+        assertEquals(listOf("prepare b", "dip b", "commit b", "discardKept a", "prepare c"), f.steps())
+        assertNull(f.machine.keptItem)
+        f.ready("c")
+        assertEquals(AheadPhase.READY, f.machine.phase)
+
+        f.machine.skip(Direction.NEXT)
+        assertEquals("dip c", f.steps().last())
+        assertEquals(5 + 1, f.steps().size)
+        f.machine.onDipFinished()
+        assertEquals("commit c", f.steps().last())
+        assertEquals(listOf<String?>("a", "b"), f.lefts)
+    }
+
+    @Test
+    @DisplayName("Left within the window swaps straight back: no preparing, the playlist steps back, and b is held for Right")
+    fun leftWithinWindow() {
+        val f = afterNextTo_b()
+        f.advance(3_000)
+        f.machine.skip(Direction.PREVIOUS)
+        assertEquals(listOf("prepare b", "dip b", "commit b", "dip a"), f.steps())
+        assertEquals(0, f.cursor)
+        f.machine.onDipFinished()
+        assertEquals("commit a", f.steps().last())
+        assertEquals("b", f.lefts.last())
+        assertEquals("b", f.machine.keptItem)
+
+        // and Right within the window goes forward again, just as quickly
+        f.machine.skip(Direction.NEXT)
+        assertEquals("dip b", f.steps().last())
+        assertFalse(f.steps().any { it.startsWith("prepare c") })
+        f.machine.onDipFinished()
+        assertEquals(1, f.cursor)
+        assertEquals("a", f.machine.keptItem)
+    }
+
+    @Test
+    @DisplayName("Left after the window prepares the previous item as before: the prepared next is dropped, the current keeps playing")
+    fun leftAfterWindow() {
+        val f = afterNextTo_b()
+        f.advance(8_000)
+        f.ready("c")
+        f.machine.skip(Direction.PREVIOUS)
+        assertEquals(
+            listOf("prepare b", "dip b", "commit b", "discardKept a", "prepare c", "discard c", "unpick", "prepare a"),
+            f.steps(),
+        )
+        assertEquals(0, f.cursor)
+        assertFalse(f.steps().any { it == "dip c" })
+        f.ready("a")
+        assertEquals("dip a", f.steps().last())
+        f.machine.onDipFinished()
+        assertEquals("commit a", f.steps().last())
+    }
+
+    @Test
+    @DisplayName("Right within the window drops the held item and prepares the next one")
+    fun rightWithinWindow() {
+        val f = afterNextTo_b()
+        f.advance(2_000)
+        f.machine.skip(Direction.NEXT)
+        assertEquals(listOf("prepare b", "dip b", "commit b", "discardKept a", "prepare c"), f.steps())
+        f.ready("c")
+        f.machine.onDipFinished()
+        assertEquals("commit c", f.steps().last())
+        assertEquals("b", f.machine.keptItem)
+    }
+
+    @Test
+    @DisplayName("an item ending by itself within the window lets the held item go and prepares the next")
+    fun endingWithinWindow() {
+        val f = afterNextTo_b()
+        f.machine.finished()
+        assertEquals(listOf("prepare b", "dip b", "commit b", "discardKept a", "prepare c"), f.steps())
+        f.ready("c")
+        assertEquals("dip c", f.steps().last())
+    }
+
+    @Test
+    @DisplayName("the last seconds of a short item don't end the window early")
+    fun nearEndKeepsWindow() {
+        val f = afterNextTo_b()
+        f.machine.nearEnd()
+        assertEquals(listOf("prepare b", "dip b", "commit b"), f.steps())
+        f.machine.skip(Direction.PREVIOUS)
+        assertEquals("dip a", f.steps().last())
+    }
+
+    @Test
+    @DisplayName("the first item has nothing held: the next one is loaded shortly after it starts")
+    fun firstItem() {
+        val f = Fake()
+        f.machine.shown("a")
+        f.advance(2_999)
+        assertEquals(emptyList<String>(), f.steps())
+        f.advance(1)
+        assertEquals(listOf("prepare b"), f.steps())
+        f.ready("b")
+        f.machine.skip(Direction.NEXT)
+        assertEquals("dip b", f.steps().last())
+    }
+
+    @Test
+    @DisplayName("several presses: each moves on one item")
+    fun severalPresses() {
+        val f = Fake()
+        f.machine.shown("a")
+        f.advance(3_000)
+        f.ready("b")
+        val shown = mutableListOf<String>()
+
+        fun press(next: String) {
+            f.machine.skip(Direction.NEXT)
+            if (f.steps().last() != "dip $next") f.ready(next) // not ready yet: wait for it
+            f.machine.onDipFinished()
+            shown += f.onScreen
+        }
+        press("b") // instant: loaded ahead
+        press("c") // within the window: the next one is prepared (Right isn't the held direction)
+        press("d")
+        assertEquals(listOf("b", "c", "d"), shown)
+    }
+
+    @Test
+    @DisplayName("a press during the dip is queued and runs after it")
+    fun pressDuringDip() {
+        val f = Fake()
+        f.machine.shown("a")
+        f.machine.skip(Direction.NEXT)
+        f.ready("b")
+        assertEquals(AheadPhase.SWITCHING, f.machine.phase)
+
+        f.machine.skip(Direction.PREVIOUS)
+        f.machine.skip(Direction.PREVIOUS) // at most one per direction
+        f.machine.skip(Direction.NEXT)
+        f.machine.skip(Direction.NEXT)
+        assertEquals(listOf("prepare b", "dip b"), f.steps())
+
+        f.machine.onDipFinished()
+        // the Left that was queued first goes back to a, which is still held
+        assertEquals(listOf("prepare b", "dip b", "commit b", "dip a"), f.steps())
+        f.machine.onDipFinished()
+        // then the Right: b was left, and is held
+        assertEquals(listOf("prepare b", "dip b", "commit b", "dip a", "commit a", "dip b"), f.steps())
+        f.machine.onDipFinished()
+        assertEquals("commit b", f.steps().last())
+        assertEquals(AheadPhase.IDLE, f.machine.phase)
+    }
+
+    @Test
+    @DisplayName("a press during the dip that can't be instant is prepared after it, no press lost")
+    fun queuedPressPrepares() {
+        val f = Fake()
+        f.machine.shown("a")
+        f.machine.skip(Direction.NEXT)
+        f.ready("b")
+        f.machine.skip(Direction.NEXT)
+        f.machine.onDipFinished()
+        assertEquals(listOf("prepare b", "dip b", "commit b", "discardKept a", "prepare c"), f.steps())
+        f.ready("c")
+        f.machine.onDipFinished()
+        assertEquals("commit c", f.steps().last())
+    }
+
+    @Test
+    @DisplayName("an item ending during the dip is not queued")
+    fun endingDuringDipNotQueued() {
+        val f = Fake()
+        f.machine.shown("a")
+        f.machine.skip(Direction.NEXT)
+        f.ready("b")
+        f.machine.finished()
+        f.machine.onDipFinished()
+        assertEquals(listOf("prepare b", "dip b", "commit b"), f.steps())
+    }
+
+    @Test
+    @DisplayName("if the held item isn't what the playlist gives back (it changed), the item is prepared the normal way")
+    fun heldItemMismatch() {
+        val f = afterNextTo_b()
+        f.playlist = listOf("x", "b", "z")
+        f.cursor = 1
+        f.machine.skip(Direction.PREVIOUS)
+        assertEquals(listOf("prepare b", "dip b", "commit b", "unpick", "discardKept a", "prepare x"), f.steps())
+        f.ready("x")
+        assertEquals("dip x", f.steps().last())
+    }
+
+    @Test
+    @DisplayName("cancel (blackout, an item loaded the old way) lets the held item go too")
+    fun cancelDropsHeld() {
+        val f = afterNextTo_b()
+        f.machine.cancel()
+        assertEquals("discardKept a", f.steps().last())
+        assertNull(f.machine.keptItem)
+        f.advance(10_000)
+        assertEquals("discardKept a", f.steps().last()) // nothing is loaded by the old timer
+    }
+
+    @Test
+    @DisplayName("looping: the item never ends, the next one is held ready, and Right is instant")
+    fun loopingKeepsNextReady() {
+        val f = Fake()
+        f.machine.shown("a") // a looping video: finished() never comes
+        f.advance(3_000)
+        f.ready("b")
+        f.advance(120_000)
+        assertEquals(listOf("prepare b"), f.steps())
+        f.machine.skip(Direction.NEXT)
+        assertEquals("dip b", f.steps().last())
+    }
+
+    @Test
+    @DisplayName("the screen closing forgets what was held")
+    fun releaseForgets() {
+        val f = afterNextTo_b()
+        f.machine.release()
+        f.advance(10_000)
+        assertEquals(listOf("prepare b", "dip b", "commit b"), f.steps())
     }
 }

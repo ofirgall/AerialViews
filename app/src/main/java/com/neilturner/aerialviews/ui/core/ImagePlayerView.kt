@@ -24,6 +24,8 @@ import com.neilturner.aerialviews.models.enums.ProgressBarType
 import com.neilturner.aerialviews.models.prefs.GeneralPrefs
 import com.neilturner.aerialviews.models.videos.AerialMedia
 import com.neilturner.aerialviews.myrpi.ahead.AheadConfig
+import com.neilturner.aerialviews.myrpi.ahead.ItemTiming
+import com.neilturner.aerialviews.myrpi.appearance.SharedPrefsAppearanceStore
 import com.neilturner.aerialviews.services.InputStreamFetcher
 import com.neilturner.aerialviews.ui.controls.ProgressBarEvent
 import com.neilturner.aerialviews.ui.controls.ProgressState
@@ -58,6 +60,12 @@ class ImagePlayerView : FrameLayout {
     private var nearEndRunnable = Runnable { listener?.onImageNearEnd() }
     private var holdUntilShown = false
     private var decodedAhead = false
+
+    // The photo has left the screen but its bitmap stays, so going back to it needs no decoding
+    private var held = false
+
+    // How long a photo stays, read from the settings at each photo (not through GeneralPrefs' cached value)
+    private val timing by lazy { ItemTiming(SharedPrefsAppearanceStore(context)) }
 
     // The item whose load may still report in. A load that was stopped or replaced must not draw.
     @Volatile
@@ -145,13 +153,26 @@ class ImagePlayerView : FrameLayout {
         setImage(media)
     }
 
-    /** myrpi: starts the photo that [prepareAhead] decoded, as if it had just loaded. */
+    /** myrpi: starts the photo that [prepareAhead] decoded, or that was [hold]ing, as if it had just loaded. */
     fun showPrepared() {
         holdUntilShown = false
-        if (decodedAhead) {
+        if (decodedAhead || held) {
             decodedAhead = false
+            held = false
             runSetupFinishedRunnable()
         }
+    }
+
+    /**
+     * myrpi: the photo leaves the screen, but keeps its bitmap in memory and doesn't clear it
+     * (unlike [stop]), so [showPrepared] can bring it back at once.
+     */
+    fun hold() {
+        removeCallbacks(finishedRunnable)
+        removeCallbacks(nearEndRunnable)
+        pausedTimestamp = 0
+        remainingDuration = 0
+        held = foregroundImageView.drawable != null
     }
 
     fun setImage(media: AerialMedia) {
@@ -368,6 +389,7 @@ class ImagePlayerView : FrameLayout {
         loadingMedia = null
         holdUntilShown = false
         decodedAhead = false
+        held = false
         setForegroundDrawable(null)
         pausedTimestamp = 0
         remainingDuration = 0
@@ -439,7 +461,7 @@ class ImagePlayerView : FrameLayout {
         }
         listener?.onImagePrepared()
 
-        val duration = GeneralPrefs.slideshowSpeed.toLong() * 1000
+        val duration = timing.photoMs()
         val fadeDuration = GeneralPrefs.mediaFadeOutDuration.toLong()
         val durationMinusFade = duration - fadeDuration
 
