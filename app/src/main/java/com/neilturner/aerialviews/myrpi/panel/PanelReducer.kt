@@ -225,7 +225,8 @@ object PanelReducer {
                         val gap = if (slider) PanelState.stepGapMs(event.now - start) else PanelState.STEP_REPEAT_MS
                         if (!due(event, s.lastStepAt, gap)) return PanelResult(s.copy(holdStartAt = start))
                         val held = s.copy(holdStartAt = start)
-                        val value = setting.step(held.stepped(setting), delta)
+                        val stops = if (slider && event.repeat) PanelState.stopsPerStep(event.now - start) else 1
+                        val value = setting.step(held.stepped(setting), delta * stops)
                         if (value ==
                             held.stepped(setting)
                         ) {

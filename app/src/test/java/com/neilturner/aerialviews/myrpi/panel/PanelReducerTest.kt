@@ -745,14 +745,14 @@ class PanelReducerTest {
     ) = PanelReducer.reduce(this, PanelEvent.Key(key, now, repeat = true))
 
     @Test
-    fun `a held Left or Right steps a slider at most every 200 ms`() {
+    fun `a held Left or Right steps a slider about every 200 ms at first`() {
         var s = onRow(AppearanceSettings.PHOTO_TIME, PanelState(appearance = mapOf("slideshow_speed" to "10")))
         s = s.press(KEY_R, now = 1_000).state // the first press steps at once
         assertEquals("15", s.stepped(AppearanceSettings.PHOTO_TIME))
         var r = s.held(KEY_R, 1_050)
         assertEquals("15", r.state.stepped(AppearanceSettings.PHOTO_TIME))
         assertTrue(r.effects.isEmpty())
-        r = r.state.held(KEY_R, 1_199)
+        r = r.state.held(KEY_R, 1_189)
         assertEquals("15", r.state.stepped(AppearanceSettings.PHOTO_TIME))
         r = r.state.held(KEY_R, 1_200)
         assertEquals("20", r.state.stepped(AppearanceSettings.PHOTO_TIME))
@@ -780,42 +780,48 @@ class PanelReducerTest {
     }
 
     @Test
-    fun `a held slider key speeds up from 200 to 100 to 50 ms`() {
-        // Repeats every 10 ms from a press at 1000
-        val steps = holdSteps(1_000, (1_010L..4_000L step 10).toList())
-        val gaps = steps.zipWithNext { a, b -> b - a }
-        // The first second, measured from the press: 200 ms apart
-        assertEquals(listOf(200L, 200L, 200L, 200L), gaps.take(4))
-        assertEquals(listOf(1_000L, 1_200L, 1_400L, 1_600L, 1_800L, 2_000L), steps.take(6))
-        // From 1 s into the hold: 100 ms; from 2.5 s: 50 ms
-        val inSecond = steps.filter { it in 2_000..3_499 }.zipWithNext { a, b -> b - a }
-        assertTrue(inSecond.all { it == 100L }, "$inSecond")
-        val inThird = steps.filter { it >= 3_500 }.zipWithNext { a, b -> b - a }
-        assertTrue(inThird.isNotEmpty() && inThird.all { it == 50L }, "$inThird")
+    fun `the gap and the stops at each point of a hold`() {
+        assertEquals(190L, PanelState.stepGapMs(0))
+        assertEquals(190L, PanelState.stepGapMs(999))
+        assertEquals(90L, PanelState.stepGapMs(1_000))
+        assertEquals(90L, PanelState.stepGapMs(1_999))
+        assertEquals(0L, PanelState.stepGapMs(2_000))
+        assertEquals(1, PanelState.stopsPerStep(3_499))
+        assertEquals(2, PanelState.stopsPerStep(3_500))
     }
 
     @Test
-    fun `the gap at each point of a hold`() {
-        assertEquals(200L, PanelState.stepGapMs(0))
-        assertEquals(200L, PanelState.stepGapMs(999))
-        assertEquals(100L, PanelState.stepGapMs(1_000))
-        assertEquals(100L, PanelState.stepGapMs(2_499))
-        assertEquals(50L, PanelState.stepGapMs(2_500))
-        assertEquals(50L, PanelState.stepGapMs(60_000))
-    }
-
-    @Test
-    fun `a repeat just inside a gap waits and just on it steps`() {
+    fun `repeats a hair early still step in each part of a hold`() {
         var s = onRow(AppearanceSettings.PHOTO_TIME, PanelState(appearance = mapOf("slideshow_speed" to "5"))).press(KEY_R, now = 0).state
-        // Walk the hold at 100 ms steps to 1 s: every other repeat steps (200 ms gap)
-        for (t in listOf(100L, 200L, 300L, 400L, 500L, 600L, 700L, 800L, 900L)) s = s.held(KEY_R, t).state
-        assertEquals("30", s.stepped(AppearanceSettings.PHOTO_TIME)) // 0, 200, 400, 600, 800: five steps
-        s = s.held(KEY_R, 1_000).state // 200 ms since 800, and the hold is 1 s old
+        s = s.held(KEY_R, 150).state // inside the first gap
+        assertEquals("10", s.stepped(AppearanceSettings.PHOTO_TIME))
+        s = s.held(KEY_R, 195).state // 5 ms early for 200: still steps
+        assertEquals("15", s.stepped(AppearanceSettings.PHOTO_TIME))
+        s = s.held(KEY_R, 1_000).state
+        s = s.held(KEY_R, 1_095).state // 95 ms later, in the 100 ms part
+        assertEquals("25", s.stepped(AppearanceSettings.PHOTO_TIME))
+        s = s.held(KEY_R, 2_000).state
+        s = s.held(KEY_R, 2_030).state // every repeat from 2 s
         assertEquals("35", s.stepped(AppearanceSettings.PHOTO_TIME))
-        s = s.held(KEY_R, 1_099).state
-        assertEquals("35", s.stepped(AppearanceSettings.PHOTO_TIME))
-        s = s.held(KEY_R, 1_100).state // 100 ms gap now
-        assertEquals("40", s.stepped(AppearanceSettings.PHOTO_TIME))
+        s = s.held(KEY_R, 3_500).state // two stops a repeat from 3.5 s
+        assertEquals("45", s.stepped(AppearanceSettings.PHOTO_TIME))
+    }
+
+    @Test
+    fun `holding crosses the 90-stop title slider in about 5 seconds`() {
+        var s =
+            onRow(AppearanceSettings.TITLE_SIZE, PanelState(appearance = mapOf("description_title_size" to "off")))
+                .press(KEY_R, now = 0)
+                .state
+        // Like the remote: the first repeat after 500 ms, then about every 50 ms, a little early or late
+        var t = 500L
+        var n = 0
+        while (s.stepped(AppearanceSettings.TITLE_SIZE) != "60" && t < 10_000) {
+            s = s.held(KEY_R, t).state
+            t += if (n++ % 2 == 0) 48 else 52
+        }
+        assertEquals("60", s.stepped(AppearanceSettings.TITLE_SIZE))
+        assertTrue(t <= 5_500, "took $t ms")
     }
 
     @Test

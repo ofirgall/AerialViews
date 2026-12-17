@@ -238,19 +238,28 @@ data class PanelState(
         /** Held Left or Right steps a slider at most every this many ms at first; held Up or Down moves every [MOVE_REPEAT_MS]. */
         const val STEP_REPEAT_MS = 200L
 
-        /** Held for [HOLD_FAST_AFTER_MS], the gap between slider steps is [STEP_FAST_MS]; from [HOLD_FASTER_AFTER_MS], [STEP_FASTER_MS]. */
+        /**
+         * A held slider speeds up: a step every 200 ms for the first second, every 100 ms until 2 s,
+         * then at every key repeat (about 20 a second on this remote), and two stops a repeat from
+         * 3.5 s, so even a 90-stop slider crosses in about 5 seconds. Gaps keep [GAP_SLACK_MS] of
+         * slack: repeats come a hair early or late, and an exact gap would drop every other one.
+         */
         const val HOLD_FAST_AFTER_MS = 1_000L
-        const val HOLD_FASTER_AFTER_MS = 2_500L
+        const val HOLD_EVERY_REPEAT_AFTER_MS = 2_000L
+        const val HOLD_DOUBLE_AFTER_MS = 3_500L
         const val STEP_FAST_MS = 100L
-        const val STEP_FASTER_MS = 50L
+        const val GAP_SLACK_MS = 10L
 
-        /** The least gap between slider steps of a key held for [heldMs]. */
+        /** The least gap between slider steps of a key held for [heldMs]; 0 steps at every repeat. */
         fun stepGapMs(heldMs: Long): Long =
             when {
-                heldMs >= HOLD_FASTER_AFTER_MS -> STEP_FASTER_MS
-                heldMs >= HOLD_FAST_AFTER_MS -> STEP_FAST_MS
-                else -> STEP_REPEAT_MS
+                heldMs >= HOLD_EVERY_REPEAT_AFTER_MS -> 0L
+                heldMs >= HOLD_FAST_AFTER_MS -> STEP_FAST_MS - GAP_SLACK_MS
+                else -> STEP_REPEAT_MS - GAP_SLACK_MS
             }
+
+        /** Stops moved by one step of a key held for [heldMs]. */
+        fun stopsPerStep(heldMs: Long): Int = if (heldMs >= HOLD_DOUBLE_AFTER_MS) 2 else 1
 
         const val MOVE_REPEAT_MS = 120L
         const val MSG_ONE_SOURCE = "One source is needed"
