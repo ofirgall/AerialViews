@@ -32,11 +32,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.constraintlayout.widget.ConstraintLayout
@@ -260,13 +264,13 @@ class DescriptionLayer(
                         .align(Alignment.BottomStart)
                         .widthIn(max = infoWidth.dp)
                         .padding(start = InfoLook.START_PADDING_DP.dp, bottom = 36.dp)
-                        .graphicsLayer { alpha = blockAlpha.value * visibility.value },
+                        .graphicsLayer { alpha = blockAlpha.value * visibility.value * look.infoOpacity },
             ) {
                 val shadow = shadowOf(look.infoShadow)
                 val font = fontOf(look.infoFont)
                 FadeLine(
-                    InfoLook.fit(target.title, DescriptionModel.MAX_TITLE, look.title),
-                    look.title,
+                    AnnotatedString(InfoLook.fit(target.title, DescriptionModel.MAX_TITLE, look.title)),
+                    look.title != SizeStep.OFF,
                     gate,
                     epoch,
                     TextStyle(
@@ -279,8 +283,8 @@ class DescriptionLayer(
                     2,
                 )
                 FadeLine(
-                    InfoLook.fit(target.description, DescriptionModel.MAX_DESCRIPTION, look.text),
-                    look.text,
+                    AnnotatedString(InfoLook.fit(target.description, DescriptionModel.MAX_DESCRIPTION, look.text)),
+                    look.text != SizeStep.OFF,
                     gate,
                     epoch,
                     TextStyle(
@@ -298,26 +302,36 @@ class DescriptionLayer(
                         fontWeight = FontWeight.Medium,
                         shadow = shadow,
                     )
+                // The source and the scene on one line, each at its own size
+                val segments =
+                    InfoLook.sourceLine(
+                        InfoLook.fit(target.source, DescriptionModel.MAX_SOURCE, look.source),
+                        target.scene,
+                        look.source,
+                        look.scene,
+                    )
+                val sourceLine =
+                    buildAnnotatedString {
+                        segments.forEach { seg -> withStyle(SpanStyle(fontSize = seg.sp.sp)) { append(seg.text) } }
+                    }
                 FadeLine(
-                    InfoLook.fit(target.source, DescriptionModel.MAX_SOURCE, look.source),
-                    look.source,
+                    sourceLine,
+                    segments.isNotEmpty(),
                     gate,
                     epoch,
-                    small.copy(fontSize = InfoLook.sp(InfoLook.SOURCE_SP, look.source).sp),
-                    1,
-                )
-                FadeLine(
-                    target.scene,
-                    look.scene,
-                    gate,
-                    epoch,
-                    small.copy(fontSize = InfoLook.sp(InfoLook.SCENE_SP, look.scene).sp),
+                    small.copy(fontSize = (segments.firstOrNull()?.sp ?: InfoLook.SOURCE_SP).sp),
                     1,
                 )
             }
 
             if (look.clock != SizeStep.OFF) {
-                ClockText(look, Modifier.align(clockAlignment(look.clockCorner)).graphicsLayer { alpha = visibility.value })
+                ClockText(
+                    look,
+                    Modifier.align(clockAlignment(look.clockCorner)).graphicsLayer {
+                        alpha =
+                            visibility.value * look.clockOpacity
+                    },
+                )
             }
         }
     }
@@ -380,16 +394,15 @@ class DescriptionLayer(
      */
     @Composable
     private fun FadeLine(
-        text: String,
-        size: SizeStep,
+        text: AnnotatedString,
+        wanted: Boolean,
         gate: Boolean,
         itemEpoch: Int,
         style: TextStyle,
         maxLines: Int,
     ) {
-        val wanted = size != SizeStep.OFF
         val alpha = remember { Animatable(0f) }
-        var shown by remember { mutableStateOf("") }
+        var shown by remember { mutableStateOf(AnnotatedString("")) }
         var present by remember { mutableStateOf(false) }
         var seenEpoch by remember { mutableIntStateOf(itemEpoch) }
 

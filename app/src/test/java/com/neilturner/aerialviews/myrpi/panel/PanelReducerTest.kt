@@ -685,11 +685,11 @@ class PanelReducerTest {
 
     @Test
     fun `scrolling keeps a group's heading with its first row`() {
-        // Entries: heading Info, 6 rows, heading Clock, ...: the Clock heading is entry 7, Clock's first row is entry 8
+        // Entries: heading Info, 7 rows, heading Clock, ...: the Clock heading is entry 8, Clock's first row is entry 9
         var s = appearance()
-        repeat(6) { s = s.go(KEY_D) } // first Clock row
-        assertEquals(8, AppearanceLayout.flatIndex(s.selection.row - 1))
-        assertTrue(s.appearanceTop <= 7 || s.appearanceTop + AppearanceLayout.VISIBLE > 8)
+        repeat(7) { s = s.go(KEY_D) } // first Clock row
+        assertEquals(9, AppearanceLayout.flatIndex(s.selection.row - 1))
+        assertTrue(s.appearanceTop <= 8 || s.appearanceTop + AppearanceLayout.VISIBLE > 9)
         val up = s.go(KEY_U)
         assertTrue(up.appearanceTop <= AppearanceLayout.flatIndex(up.selection.row - 1))
     }

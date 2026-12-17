@@ -47,6 +47,7 @@ object AppearanceSettings {
     private val sizes = listOf(Choice("off", "Off"), Choice("s", "Small"), Choice("m", "Medium"), Choice("l", "Large"))
     private val shadows = listOf(Choice("off", "Off"), Choice("soft", "Soft"), Choice("strong", "Strong"))
     private val fonts = listOf(Choice("google_sans", "Google Sans"), Choice("open_sans", "Open Sans"))
+    private val opacities = listOf("100", "85", "70", "55", "40").map { Choice(it, "$it%") }
 
     // Info lines
     val TITLE_SIZE = Stepped("description_title_size", "Title", sizes, "m")
@@ -55,6 +56,7 @@ object AppearanceSettings {
     val SCENE_SIZE = Stepped("description_scene_size", "Scene", sizes, "m")
     val INFO_SHADOW = Stepped("description_shadow", "Shadow", shadows, "soft")
     val INFO_FONT = Stepped("description_font", "Font", fonts, "google_sans")
+    val INFO_OPACITY = Stepped("description_opacity", "Opacity", opacities, "100")
 
     // Clock (ours; upstream's slot clock stays off)
     val CLOCK_SIZE = Stepped("clock_overlay_size", "Clock", sizes, "m")
@@ -70,6 +72,7 @@ object AppearanceSettings {
     val CLOCK_FORMAT = Stepped("clock_format", "Format", listOf(Choice("HOUR_12", "12 hour"), Choice("HOUR_24", "24 hour")), "HOUR_12")
     val CLOCK_SHADOW = Stepped("clock_overlay_shadow", "Shadow", shadows, "soft")
     val CLOCK_FONT = Stepped("clock_overlay_font", "Font", fonts, "google_sans")
+    val CLOCK_OPACITY = Stepped("clock_overlay_opacity", "Opacity", opacities, "100")
 
     // Bottom fade (ours; upstream's bottom gradient stays off)
     val FADE_STRENGTH =
@@ -122,8 +125,8 @@ object AppearanceSettings {
     /** The page's groups, in order. */
     val groups: List<Pair<String, List<Any>>> =
         listOf(
-            "Info" to listOf(TITLE_SIZE, TEXT_SIZE, SOURCE_SIZE, SCENE_SIZE, INFO_SHADOW, INFO_FONT),
-            "Clock" to listOf(CLOCK_SIZE, CLOCK_CORNER, CLOCK_FORMAT, CLOCK_SHADOW, CLOCK_FONT),
+            "Info" to listOf(TITLE_SIZE, TEXT_SIZE, SOURCE_SIZE, SCENE_SIZE, INFO_SHADOW, INFO_FONT, INFO_OPACITY),
+            "Clock" to listOf(CLOCK_SIZE, CLOCK_CORNER, CLOCK_FORMAT, CLOCK_SHADOW, CLOCK_FONT, CLOCK_OPACITY),
             "Bottom fade" to listOf(FADE_STRENGTH, FADE_HEIGHT),
             "Timing" to listOf(PHOTO_TIME, VIDEO_LIMIT, LOOP_VIDEO),
         )

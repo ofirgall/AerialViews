@@ -13,11 +13,13 @@ data class Look(
     val scene: SizeStep,
     val infoShadow: String,
     val infoFont: String,
+    val infoOpacity: Float,
     val clock: SizeStep,
     val clockCorner: String,
     val clockFormat: String,
     val clockShadow: String,
     val clockFont: String,
+    val clockOpacity: Float,
     val fadeStrength: String,
     val fadeHeight: String,
 ) {
@@ -30,11 +32,13 @@ data class Look(
                 scene = SizeStep.of(store.get(AppearanceSettings.SCENE_SIZE)),
                 infoShadow = store.get(AppearanceSettings.INFO_SHADOW),
                 infoFont = store.get(AppearanceSettings.INFO_FONT),
+                infoOpacity = InfoLook.opacity(store.get(AppearanceSettings.INFO_OPACITY)),
                 clock = SizeStep.of(store.get(AppearanceSettings.CLOCK_SIZE)),
                 clockCorner = store.get(AppearanceSettings.CLOCK_CORNER),
                 clockFormat = store.get(AppearanceSettings.CLOCK_FORMAT),
                 clockShadow = store.get(AppearanceSettings.CLOCK_SHADOW),
                 clockFont = store.get(AppearanceSettings.CLOCK_FONT),
+                clockOpacity = InfoLook.opacity(store.get(AppearanceSettings.CLOCK_OPACITY)),
                 fadeStrength = store.get(AppearanceSettings.FADE_STRENGTH),
                 fadeHeight = store.get(AppearanceSettings.FADE_HEIGHT),
             )
@@ -77,6 +81,35 @@ object InfoLook {
             "strong" -> ShadowSpec(alpha = 0.9f, radius = 16f, dy = 2f)
             else -> ShadowSpec(alpha = 0.65f, radius = 8f, dy = 2f)
         }
+
+    /** A stored opacity ("70" is 70%) as an alpha; anything else is fully opaque. */
+    fun opacity(choice: String): Float = choice.toIntOrNull()?.takeIf { it in 1..100 }?.let { it / 100f } ?: 1f
+
+    /** One piece of the source line, drawn at [sp]. */
+    data class Segment(
+        val text: String,
+        val sp: Float,
+    )
+
+    /** Between the source and the scene on their shared line. */
+    const val SEPARATOR = " · "
+
+    /**
+     * The source and the scene share one line ("Apple · Aerial"), each at its own size; the dot
+     * takes the source's size. A part that is off or empty drops out, and so does the dot.
+     */
+    fun sourceLine(
+        source: String,
+        scene: String,
+        sourceSize: SizeStep,
+        sceneSize: SizeStep,
+    ): List<Segment> {
+        val parts =
+            listOf(source to sp(SOURCE_SP, sourceSize), scene to sp(SCENE_SP, sceneSize))
+                .filter { (text, sp) -> text.isNotEmpty() && sp > 0f }
+                .map { (text, sp) -> Segment(text, sp) }
+        return if (parts.size == 2) listOf(parts[0], Segment(SEPARATOR, parts[0].sp), parts[1]) else parts
+    }
 
     /** Share of the screen's height the bottom fade covers. */
     fun fadeHeightFraction(choice: String): Float =

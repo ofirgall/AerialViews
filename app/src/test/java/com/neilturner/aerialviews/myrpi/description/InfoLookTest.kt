@@ -105,4 +105,27 @@ class InfoLookTest {
         assertEquals(210L, InfoLook.fadeMillis("abc", 210))
         assertEquals(210L, InfoLook.fadeMillis("-5", 210))
     }
+
+    @Test
+    fun `the source and the scene share a line with a dot between them`() {
+        val line = InfoLook.sourceLine("Apple", "Aerial", SizeStep.M, SizeStep.L)
+        assertEquals(listOf("Apple", " · ", "Aerial"), line.map { it.text })
+        assertEquals(listOf(13f, 13f, 13f * 1.25f), line.map { it.sp })
+    }
+
+    @Test
+    fun `a part that is off or empty takes the dot with it`() {
+        assertEquals(listOf("Apple"), InfoLook.sourceLine("Apple", "Aerial", SizeStep.M, SizeStep.OFF).map { it.text })
+        assertEquals(listOf("Aerial"), InfoLook.sourceLine("Apple", "Aerial", SizeStep.OFF, SizeStep.S).map { it.text })
+        assertEquals(listOf("Apple"), InfoLook.sourceLine("Apple", "", SizeStep.M, SizeStep.M).map { it.text })
+        assertTrue(InfoLook.sourceLine("", "", SizeStep.M, SizeStep.M).isEmpty())
+    }
+
+    @Test
+    fun `opacity is a share of fully opaque`() {
+        assertEquals(1f, InfoLook.opacity("100"))
+        assertEquals(0.55f, InfoLook.opacity("55"))
+        assertEquals(1f, InfoLook.opacity("nonsense"))
+        assertEquals(1f, InfoLook.opacity("0"))
+    }
 }
