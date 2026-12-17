@@ -1,0 +1,108 @@
+package com.neilturner.aerialviews.myrpi.description
+
+import com.neilturner.aerialviews.models.enums.SceneType
+import com.neilturner.aerialviews.myrpi.appearance.SizeStep
+import com.neilturner.aerialviews.myrpi.photos.PiPhoto
+import com.neilturner.aerialviews.myrpi.photos.PiPhotoScenes
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class InfoLookTest {
+    @Test
+    fun `medium is today's sizes, small and large scale them`() {
+        assertEquals(34f, InfoLook.sp(InfoLook.TITLE_SP, SizeStep.M))
+        assertEquals(18f, InfoLook.sp(InfoLook.DESCRIPTION_SP, SizeStep.M))
+        assertEquals(13f, InfoLook.sp(InfoLook.SOURCE_SP, SizeStep.M))
+        assertEquals(13f, InfoLook.sp(InfoLook.SCENE_SP, SizeStep.M))
+        assertEquals(18f, InfoLook.sp(InfoLook.CLOCK_SP, SizeStep.M))
+        assertEquals(34f * 0.8f, InfoLook.sp(InfoLook.TITLE_SP, SizeStep.S))
+        assertEquals(34f * 1.25f, InfoLook.sp(InfoLook.TITLE_SP, SizeStep.L))
+        assertEquals(0f, InfoLook.sp(InfoLook.TITLE_SP, SizeStep.OFF))
+    }
+
+    @Test
+    fun `shadow is off, soft as before, or strong with double the radius and darker`() {
+        assertNull(InfoLook.shadow("off"))
+        val soft = InfoLook.shadow("soft")!!
+        assertEquals(ShadowSpec(0.65f, 8f, 2f), soft)
+        val strong = InfoLook.shadow("strong")!!
+        assertEquals(soft.radius * 2, strong.radius)
+        assertTrue(strong.alpha > soft.alpha)
+        assertEquals(soft, InfoLook.shadow("unknown"))
+    }
+
+    @Test
+    fun `fade height is 25, 40 or 55 percent`() {
+        assertEquals(0.25f, InfoLook.fadeHeightFraction("low"))
+        assertEquals(0.40f, InfoLook.fadeHeightFraction("medium"))
+        assertEquals(0.55f, InfoLook.fadeHeightFraction("high"))
+    }
+
+    @Test
+    fun `fade strength grows and off draws nothing`() {
+        val a = listOf("off", "light", "medium", "strong").map(InfoLook::fadeStrengthAlpha)
+        assertEquals(0f, a[0])
+        assertEquals(a.sorted(), a)
+        assertEquals(a.distinct(), a)
+    }
+
+    @Test
+    fun `scene names`() {
+        assertEquals("", InfoLook.sceneLabel(SceneType.UNKNOWN))
+        assertEquals("Nature", InfoLook.sceneLabel(SceneType.NATURE))
+        assertEquals("Sea", InfoLook.sceneLabel(SceneType.SEA))
+        assertEquals("Space", InfoLook.sceneLabel(SceneType.SPACE))
+        for (s in SceneType.entries) if (s != SceneType.UNKNOWN) assertTrue(InfoLook.sceneLabel(s).isNotEmpty(), s.name)
+    }
+
+    @Test
+    fun `a photo's scene comes from its subjects`() {
+        assertEquals(SceneType.NATURE, PiPhotoScenes.sceneTypeOf(PiPhoto(subjects = listOf("Mountains"))))
+        assertEquals(SceneType.SEA, PiPhotoScenes.sceneTypeOf(PiPhoto(subjects = listOf("coast"))))
+        assertEquals(SceneType.SPACE, PiPhotoScenes.sceneTypeOf(PiPhoto(subjects = listOf("earth from space"))))
+        assertEquals(SceneType.UNKNOWN, PiPhotoScenes.sceneTypeOf(PiPhoto(subjects = listOf("other"))))
+        assertEquals(SceneType.UNKNOWN, PiPhotoScenes.sceneTypeOf(PiPhoto()))
+    }
+
+    @Test
+    fun `a clock in the bottom right narrows the info so they never meet`() {
+        val screen = 960f
+        val normal = screen * 0.6f
+        assertEquals(normal, InfoLook.infoMaxWidthDp(screen, "top_right", SizeStep.L))
+        assertEquals(normal, InfoLook.infoMaxWidthDp(screen, "top_left", SizeStep.L))
+        assertEquals(normal, InfoLook.infoMaxWidthDp(screen, "bottom_right", SizeStep.OFF))
+        for (step in listOf(SizeStep.S, SizeStep.M, SizeStep.L)) {
+            val info = InfoLook.infoMaxWidthDp(screen, "bottom_right", step)
+            val infoEnd = InfoLook.START_PADDING_DP + info
+            val clockStart = screen - InfoLook.END_PADDING_DP - InfoLook.clockWidthDp(InfoLook.sp(InfoLook.CLOCK_SP, step))
+            assertTrue(infoEnd + InfoLook.CLOCK_GAP_DP <= clockStart + 0.001f, "$step: info ends at $infoEnd, clock starts at $clockStart")
+            assertTrue(info <= normal)
+        }
+        // On a narrow screen the info really does give way
+        assertTrue(InfoLook.infoMaxWidthDp(400f, "bottom_right", SizeStep.L) < 400f * 0.6f)
+    }
+
+    @Test
+    fun `long text is cut at a word at every size`() {
+        val long = "word ".repeat(60).trim()
+        for (step in listOf(SizeStep.S, SizeStep.M, SizeStep.L)) {
+            val out = InfoLook.fit(long, DescriptionModel.MAX_DESCRIPTION, step)
+            assertTrue(out.length <= InfoLook.maxChars(DescriptionModel.MAX_DESCRIPTION, step), "$step ${out.length}")
+            assertTrue(out.endsWith("…"))
+            assertTrue(out.removeSuffix("…").endsWith("word"), "cut at a word: $out")
+        }
+        assertTrue(InfoLook.maxChars(64, SizeStep.L) < InfoLook.maxChars(64, SizeStep.M))
+        assertEquals("short", InfoLook.fit("short", 64, SizeStep.L))
+    }
+
+    @Test
+    fun `fade times come from the stored text or fall back`() {
+        assertEquals(280L, InfoLook.fadeMillis("280", 999))
+        assertEquals(0L, InfoLook.fadeMillis("0", 999))
+        assertEquals(210L, InfoLook.fadeMillis(null, 210))
+        assertEquals(210L, InfoLook.fadeMillis("abc", 210))
+        assertEquals(210L, InfoLook.fadeMillis("-5", 210))
+    }
+}

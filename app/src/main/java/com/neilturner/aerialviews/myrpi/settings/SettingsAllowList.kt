@@ -1,5 +1,6 @@
 package com.neilturner.aerialviews.myrpi.settings
 
+import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
 import com.neilturner.aerialviews.myrpi.photos.PiPhotoScenes
 import com.neilturner.aerialviews.myrpi.photos.PiPhotoSources
 
@@ -101,6 +102,16 @@ object SettingsAllowList {
             if (hasCount) Setting("${name}_videos_count", Kind.STRING, ::count) else null,
         )
 
+    /**
+     * The Appearance page's keys, each with the values its page offers. Upstream's own clock_format
+     * also accepts DEFAULT (the TV's setting), which the page doesn't offer but a file may hold.
+     */
+    private fun appearance(): List<Setting> =
+        AppearanceSettings.stepped.map { s ->
+            val allowed = if (s == AppearanceSettings.CLOCK_FORMAT) s.values + "DEFAULT" else s.values
+            Setting(s.key, Kind.STRING, oneOf(allowed))
+        } + AppearanceSettings.toggles.map { Setting(it.key, Kind.BOOL) }
+
     val settings: List<Setting> =
         video("apple", allQualities, classicScenes, hasCount = true) +
             video("amazon", amazonQualities, amazonScenes, hasCount = true) +
@@ -114,9 +125,6 @@ object SettingsAllowList {
                 Setting("pi_photos_scene_type", Kind.STRING_SET, elements = PiPhotoScenes.ALL.toSet()),
                 // The panel's own scenes, lowercase; each source's own scene setting follows from it
                 Setting("panel_scenes", Kind.STRING_SET, elements = PiPhotoScenes.ALL.toSet()),
-                Setting("description_title_enabled", Kind.BOOL),
-                Setting("description_text_enabled", Kind.BOOL),
-                Setting("description_source_enabled", Kind.BOOL),
                 // Upstream moves the overlays between corners now and then; the clock stays top right
                 Setting("alt_text_position", Kind.BOOL),
                 // Upstream's dip to black between items, in milliseconds
@@ -126,6 +134,7 @@ object SettingsAllowList {
                 Setting("button_up_press", Kind.STRING, oneOf(setOf("EXIT", "IGNORE"))),
                 Setting("button_down_press", Kind.STRING, oneOf(setOf("EXIT", "IGNORE"))),
             ) +
+            appearance() +
             slots.map { Setting(it, Kind.STRING, oneOf(overlayTypes)) }
 
     /** By the key as written in the file, for example `bool_amazon_videos_enabled`. */

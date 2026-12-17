@@ -727,6 +727,9 @@ class ScreenController(
     private fun fadeInNextItem() {
         if (blackOutMode) return
 
+        // myrpi: the info swaps its text while invisible and fades in as one block with the item
+        currentMedia?.let { descriptionLayer?.itemShown(it) }
+
         savePlaybackPosition()
 
         canShowOverlays = false
@@ -794,6 +797,8 @@ class ScreenController(
         if (!canSkip) return
         canSkip = false
         dipOut = true
+        // myrpi: the info fades out as one block with the dip
+        descriptionLayer?.dipStarting()
 
         overlayHelper.findOverlay<MetadataOverlay>().forEach {
             it.isFadingOutMedia = true
