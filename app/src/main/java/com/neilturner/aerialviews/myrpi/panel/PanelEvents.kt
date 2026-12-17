@@ -1,7 +1,5 @@
 package com.neilturner.aerialviews.myrpi.panel
 
-import com.neilturner.aerialviews.myrpi.description.InfoPart
-
 /** Things that can happen to the panel. Times are milliseconds from any steady clock. */
 sealed interface PanelEvent {
     data class Open(
@@ -38,6 +36,16 @@ sealed interface PanelEvent {
         val paused: Boolean,
     ) : PanelEvent
 
+    /** The stored Appearance values, read when the panel opens (by setting key). */
+    data class AppearanceLoaded(
+        val values: Map<String, String>,
+    ) : PanelEvent
+
+    /** Whether Google's screensaver can be started (permission granted and the dream installed). */
+    data class DefaultSaverChecked(
+        val available: Boolean,
+    ) : PanelEvent
+
     /** A message from outside, such as "Nothing matches..." (null clears it). */
     data class ShowMessage(
         val text: String?,
@@ -46,17 +54,9 @@ sealed interface PanelEvent {
 
 /** Things for the caller to carry out. */
 sealed interface PanelEffect {
-    /** One line of the description view was switched on or off. */
-    data class ToggleInfo(
-        val part: InfoPart,
-        val on: Boolean,
-    ) : PanelEffect
-
     data class TogglePause(
         val paused: Boolean,
     ) : PanelEffect
-
-    data object Next : PanelEffect
 
     /** Save the sources now; the playlist changes on close. */
     data class SourcesChanged(
@@ -66,6 +66,15 @@ sealed interface PanelEffect {
     data class ScenesChanged(
         val scenes: Set<PanelScene>,
     ) : PanelEffect
+
+    /** An Appearance setting changed to [value] (a toggle is "true" or "false"); the store saves it before listeners run. */
+    data class AppearanceChanged(
+        val key: String,
+        val value: String,
+    ) : PanelEffect
+
+    /** Start Google's screensaver. Comes after [Close]. */
+    data object OpenDefaultScreensaver : PanelEffect
 
     data class Close(
         val changedSources: Boolean,

@@ -40,9 +40,11 @@ import com.neilturner.aerialviews.models.prefs.GeneralPrefs
 import com.neilturner.aerialviews.models.prefs.SonosPrefs
 import com.neilturner.aerialviews.models.videos.AerialMedia
 import com.neilturner.aerialviews.myrpi.ahead.AheadPlayback
+import com.neilturner.aerialviews.myrpi.appearance.SharedPrefsAppearanceStore
 import com.neilturner.aerialviews.myrpi.description.DescriptionLayer
 import com.neilturner.aerialviews.myrpi.mix.MixController
 import com.neilturner.aerialviews.myrpi.mix.MixHost
+import com.neilturner.aerialviews.myrpi.panel.DefaultScreensaver
 import com.neilturner.aerialviews.myrpi.panel.PanelEffect
 import com.neilturner.aerialviews.myrpi.panel.PanelEvent
 import com.neilturner.aerialviews.myrpi.panel.PanelStore
@@ -1055,13 +1057,16 @@ class ScreenController(
         mix = MixController(context, store, mixHost).also { it.start() }
         removePanelListener?.invoke()
         panelStore = store
+        val saver = DefaultScreensaver.of(context)
+        saver.restorePending()
+        store.bind(SharedPrefsAppearanceStore(context.applicationContext), saver)
         removePanelListener =
             store.addEffectListener { effect ->
                 if (isStopped) return@addEffectListener
                 when (effect) {
-                    is PanelEffect.ToggleInfo -> descriptionLayer?.setPartEnabled(effect.part, effect.on)
                     is PanelEffect.TogglePause -> if (effect.paused) pauseMedia() else resumeMedia()
-                    PanelEffect.Next -> skipItem()
+                    is PanelEffect.AppearanceChanged -> descriptionLayer?.reloadAppearance()
+                    PanelEffect.OpenDefaultScreensaver -> saver.open()
                     else -> Unit
                 }
             }
