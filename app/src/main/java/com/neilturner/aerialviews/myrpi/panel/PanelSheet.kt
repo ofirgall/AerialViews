@@ -312,6 +312,7 @@ private fun SourceCard(
     width: Dp = CARD_WIDTH,
 ) {
     val (icon, name, unit) = cardLook(source)
+    val narrow = width < CARD_WIDTH
     val count =
         when {
             !info.available -> PanelState.MSG_NOT_AVAILABLE
@@ -330,14 +331,14 @@ private fun SourceCard(
             Row(
                 Modifier.fillMaxHeight().alpha(if (bright) 1f else OFF_CONTENT_ALPHA),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (narrow) 8.dp else 12.dp),
             ) {
-                PanelIcon(icon, 30)
+                PanelIcon(icon, if (narrow) 24 else 30)
                 Column {
-                    // A long name on a narrow card gets a smaller size
+                    // A narrow card, or a long name, gets a smaller size, so the name ends before the check
                     Text(
                         name,
-                        style = panelText(if (name.length > 14) 14 else 17, FontWeight.SemiBold),
+                        style = panelText(if (narrow || name.length > 14) 14 else 17, FontWeight.SemiBold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
