@@ -16,7 +16,7 @@ enum class AheadPhase {
     SWITCHING,
 }
 
-enum class AheadTimer { RETRY, TIMEOUT }
+enum class AheadTimer { RETRY, TIMEOUT, DIP }
 
 /** Times for [AheadMachine]. */
 data class AheadConfig(
@@ -27,6 +27,8 @@ data class AheadConfig(
     /** The wait before trying another item after a failure; doubles each time up to [retryMaxMs]. */
     val retryBaseMs: Long = 250,
     val retryMaxMs: Long = 8_000,
+    /** When the screen can't start the dip yet (a fade-in is running), it is asked again after this. */
+    val dipRetryMs: Long = 100,
 ) {
     companion object {
         const val LEAD_MS = 10_000L
@@ -55,7 +57,7 @@ interface AheadEffects<T : Any> {
 
     /**
      * Starts the fade to black. Later: [AheadMachine.onDipFinished]. Returns false if the screen
-     * can't change item now (the machine then drops what it prepared).
+     * can't change item right now (the machine then asks again shortly).
      */
     fun startDip(item: T): Boolean
 
@@ -206,6 +208,10 @@ class AheadMachine<T : Any>(
                 if (phase == AheadPhase.PREPARING && item != null) failAndRetry("took too long")
             }
 
+            AheadTimer.DIP -> {
+                maybeStartDip()
+            }
+
             AheadTimer.RETRY -> {
                 if (phase == AheadPhase.PREPARING && item == null) pickAndPrepare()
             }
@@ -219,8 +225,9 @@ class AheadMachine<T : Any>(
         if (asked == Request.AUTO && paused) return
         phase = AheadPhase.SWITCHING
         if (!effects.startDip(ready)) {
-            effects.log("The screen can't change item now, dropping the prepared one")
-            cancel()
+            // Not lost: a press or an ending waits for the screen (e.g. while a fade-in runs).
+            phase = AheadPhase.READY
+            effects.schedule(AheadTimer.DIP, config.dipRetryMs)
         }
     }
 
@@ -266,6 +273,7 @@ class AheadMachine<T : Any>(
         val dropped = item
         effects.cancel(AheadTimer.TIMEOUT)
         effects.cancel(AheadTimer.RETRY)
+        effects.cancel(AheadTimer.DIP)
         if (dropped != null) effects.discard(dropped)
         if (undo) repeat(steps) { effects.unpick(direction) }
         steps = 0
@@ -278,6 +286,7 @@ class AheadMachine<T : Any>(
     private fun reset() {
         effects.cancel(AheadTimer.TIMEOUT)
         effects.cancel(AheadTimer.RETRY)
+        effects.cancel(AheadTimer.DIP)
         item = null
         steps = 0
         phase = AheadPhase.IDLE

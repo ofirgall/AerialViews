@@ -326,10 +326,16 @@ class VideoPlayerView
             setupAlmostFinishedRunnable()
         }
 
-        /** myrpi: of two video views on top of each other, the one on screen is "on top". */
+        /**
+         * myrpi: of two video views on top of each other, only the one on screen may be seen. The
+         * other one's surface is fully transparent, so it is never composited, whatever it holds.
+         */
         @OptIn(UnstableApi::class)
         fun setSurfaceOnTop(onTop: Boolean) {
-            (videoSurfaceView as? SurfaceView)?.setZOrderMediaOverlay(onTop)
+            (videoSurfaceView as? SurfaceView)?.let {
+                it.setZOrderMediaOverlay(onTop)
+                it.alpha = if (onTop) 1f else 0f
+            }
         }
 
         @OptIn(UnstableApi::class)

@@ -388,15 +388,46 @@ class AheadMachineTest {
     }
 
     @Test
-    @DisplayName("when the screen can't dip, the prepared item is dropped and the playlist stepped back")
-    fun dipRefused() {
+    @DisplayName("when the screen can't dip yet (a fade-in runs), the press is kept and the dip starts shortly after")
+    fun dipRefusedIsKept() {
         val f = Fake()
         f.dipAccepted = false
         f.machine.skip(Direction.NEXT)
         f.ready("b")
-        assertEquals(listOf("prepare b", "dip b", "discard b", "unpick"), f.steps())
-        assertEquals(AheadPhase.IDLE, f.machine.phase)
-        assertEquals("a", f.onScreen)
+        assertEquals(listOf("prepare b", "dip b"), f.steps())
+        assertEquals(AheadPhase.READY, f.machine.phase)
+        f.advance(100)
+        assertEquals(listOf("prepare b", "dip b", "dip b"), f.steps())
+        f.dipAccepted = true
+        f.advance(100)
+        assertEquals(AheadPhase.SWITCHING, f.machine.phase)
+        f.machine.onDipFinished()
+        assertEquals("commit b", f.steps().last())
+    }
+
+    @Test
+    @DisplayName("a press while preparing for an automatic change is not lost, and decides the direction")
+    fun pressDuringAutoPreparing() {
+        val f = Fake(cursor = 2)
+        f.machine.nearEnd()
+        f.machine.finished()
+        f.machine.skip(Direction.PREVIOUS)
+        assertEquals(listOf("prepare d", "discard d", "unpick", "prepare b"), f.steps())
+        f.ready("b")
+        assertEquals("dip b", f.steps().last())
+    }
+
+    @Test
+    @DisplayName("a press right after a switch starts a new one")
+    fun pressAfterSwitch() {
+        val f = Fake()
+        f.machine.skip(Direction.NEXT)
+        f.ready("b")
+        f.machine.onDipFinished()
+        f.machine.skip(Direction.NEXT)
+        f.ready("c")
+        f.machine.onDipFinished()
+        assertEquals("commit c", f.steps().last())
     }
 
     @Test
