@@ -1,0 +1,260 @@
+package com.neilturner.aerialviews.myrpi.ahead
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import com.neilturner.aerialviews.R
+import com.neilturner.aerialviews.databinding.ImageViewBinding
+import com.neilturner.aerialviews.databinding.VideoViewBinding
+import com.neilturner.aerialviews.models.enums.AerialMediaType
+import com.neilturner.aerialviews.models.prefs.GeneralPrefs
+import com.neilturner.aerialviews.models.videos.AerialMedia
+import com.neilturner.aerialviews.ui.core.ExtractedVideoMetadata
+import com.neilturner.aerialviews.ui.core.ImagePlayerView.OnImagePlayerEventListener
+import com.neilturner.aerialviews.ui.core.VideoPlayerView
+import com.neilturner.aerialviews.ui.core.VideoPlayerView.OnVideoPlayerEventListener
+import com.neilturner.aerialviews.ui.helpers.ColourHelper
+import timber.log.Timber
+
+/**
+ * Loads the next item in a hidden second player while the current one plays, so changing item is
+ * only the two short fades. The decisions are in [AheadMachine]; this class turns them into views.
+ *
+ * It owns the hidden video player and the hidden photo player, and creates each one when it is
+ * first needed. The screen swaps them with the ones on screen at the black moment of the dip
+ * ([swapVideo], [swapImage]). Main thread only.
+ */
+class AheadPlayback(
+    private val context: Context,
+    private val host: Host,
+    config: AheadConfig = AheadConfig(),
+) : AheadEffects<AerialMedia> {
+    interface Host {
+        /** Both video players live in this one view, so they can change places without being detached. */
+        val videoStack: ViewGroup
+
+        /** The photo player's view that is on screen. */
+        val imageRoot: View
+
+        /** Gives a new video player the screen's mute settings. */
+        fun configure(player: VideoPlayerView)
+
+        /** Moves the playlist one step and returns that item. */
+        fun pickItem(previous: Boolean): AerialMedia?
+
+        /** Starts the fade to black; false if it can't start now. */
+        fun startDip(): Boolean
+
+        /** The screen is black: put [media], loaded ahead, on screen. */
+        fun commit(media: AerialMedia)
+    }
+
+    private val machine = AheadMachine(this, config)
+    private val handler = Handler(Looper.getMainLooper())
+    private val timers = AheadTimer.entries.associateWith { Runnable { machine.onTimer(it) } }
+
+    private var hiddenVideo: VideoViewBinding? = null
+    private var hiddenImage: ImageViewBinding? = null
+    private var preparingTicket = 0
+    private var metadata: ExtractedVideoMetadata? = null
+
+    // What the screen tells us
+
+    /** An item ended by itself ([explicit] false) or Next/Previous was pressed. */
+    fun changeItem(
+        explicit: Boolean,
+        previous: Boolean,
+    ) {
+        if (explicit) {
+            machine.skip(if (previous) Direction.PREVIOUS else Direction.NEXT)
+        } else {
+            machine.finished()
+        }
+    }
+
+    fun nearEnd() = machine.nearEnd()
+
+    fun onPausedChanged(paused: Boolean) = machine.onPausedChanged(paused)
+
+    fun playlistReplaced() = machine.playlistReplaced()
+
+    fun onDipFinished() = machine.onDipFinished()
+
+    /** Drops what was prepared. */
+    fun cancel() = machine.cancel()
+
+    fun release() {
+        machine.release()
+        timers.values.forEach { handler.removeCallbacks(it) }
+        hiddenVideo?.let {
+            it.videoPlayer.release()
+            (it.root.parent as? ViewGroup)?.removeView(it.root)
+        }
+        hiddenImage?.let {
+            it.imagePlayer.release()
+            (it.root.parent as? ViewGroup)?.removeView(it.root)
+        }
+        hiddenVideo = null
+        hiddenImage = null
+    }
+
+    /** Puts the prepared video player on screen; [active] is the one that was, and becomes the hidden one. */
+    fun swapVideo(active: VideoViewBinding): VideoViewBinding {
+        val prepared = checkNotNull(hiddenVideo) { "No video was prepared" }
+        hiddenVideo = active
+        active.root.visibility = View.INVISIBLE
+        active.videoPlayer.setSurfaceOnTop(false)
+        prepared.videoPlayer.setSurfaceOnTop(true)
+        prepared.root.visibility = View.VISIBLE
+        prepared.root.bringToFront()
+        prepared.root.requestLayout()
+        return prepared
+    }
+
+    fun swapImage(active: ImageViewBinding): ImageViewBinding {
+        val prepared = checkNotNull(hiddenImage) { "No photo was prepared" }
+        hiddenImage = active
+        active.root.visibility = View.INVISIBLE
+        return prepared
+    }
+
+    /** What the player found out about the video while it was hidden; the screen applies it to the item. */
+    fun takeMetadata(): ExtractedVideoMetadata? = metadata.also { metadata = null }
+
+    // What the machine asks for
+
+    override fun pick(direction: Direction): AerialMedia? = host.pickItem(previous = direction == Direction.PREVIOUS)
+
+    override fun unpick(direction: Direction) {
+        host.pickItem(previous = direction == Direction.NEXT)
+    }
+
+    override fun prepare(
+        item: AerialMedia,
+        ticket: Int,
+    ) {
+        preparingTicket = ticket
+        metadata = null
+        if (item.type == AerialMediaType.VIDEO) {
+            val slot = videoSlot()
+            slot.root.visibility = View.VISIBLE
+            host.configure(slot.videoPlayer)
+            slot.videoPlayer.setOnPlayerListener(HiddenVideoListener(ticket))
+            slot.videoPlayer.prepareAhead(item)
+        } else {
+            val slot = imageSlot()
+            slot.imagePlayer.setOnPlayerListener(HiddenImageListener(ticket))
+            slot.imagePlayer.prepareAhead(item)
+        }
+    }
+
+    override fun discard(item: AerialMedia) {
+        metadata = null
+        if (item.type == AerialMediaType.VIDEO) {
+            hiddenVideo?.let {
+                it.videoPlayer.setOnPlayerListener(null)
+                it.videoPlayer.suspendPlayback()
+                it.root.visibility = View.INVISIBLE
+            }
+        } else {
+            hiddenImage?.let {
+                it.imagePlayer.setOnPlayerListener(null)
+                it.imagePlayer.stop()
+            }
+        }
+    }
+
+    override fun startDip(item: AerialMedia): Boolean = host.startDip()
+
+    override fun commit(item: AerialMedia) = host.commit(item)
+
+    override fun schedule(
+        timer: AheadTimer,
+        delayMs: Long,
+    ) {
+        val runnable = timers.getValue(timer)
+        handler.removeCallbacks(runnable)
+        handler.postDelayed(runnable, delayMs)
+    }
+
+    override fun cancel(timer: AheadTimer) {
+        handler.removeCallbacks(timers.getValue(timer))
+    }
+
+    override fun log(message: String) {
+        Timber.i("Ahead: $message")
+    }
+
+    // The hidden players
+
+    private fun videoSlot(): VideoViewBinding {
+        hiddenVideo?.let { return it }
+        val stack = host.videoStack
+        val root = LayoutInflater.from(context).inflate(R.layout.video_view, stack, false)
+        root.visibility = View.INVISIBLE
+        // First in the stack, so the one on screen is above it
+        stack.addView(root, 0)
+        return VideoViewBinding.bind(root).also {
+            it.root.setBackgroundColor(ColourHelper.colourFromString(GeneralPrefs.backgroundVideos))
+            it.videoPlayer.setSurfaceOnTop(false)
+            hiddenVideo = it
+        }
+    }
+
+    private fun imageSlot(): ImageViewBinding {
+        hiddenImage?.let { return it }
+        val shown = host.imageRoot
+        val parent = shown.parent as ViewGroup
+        val root = LayoutInflater.from(context).inflate(R.layout.image_view, parent, false)
+        root.visibility = View.INVISIBLE
+        parent.addView(root, parent.indexOfChild(shown) + 1)
+        return ImageViewBinding.bind(root).also {
+            it.root.setBackgroundColor(ColourHelper.colourFromString(GeneralPrefs.backgroundPhotos))
+            hiddenImage = it
+        }
+    }
+
+    private inner class HiddenVideoListener(
+        private val ticket: Int,
+    ) : OnVideoPlayerEventListener {
+        override fun onVideoAlmostFinished() = Unit
+
+        override fun onVideoPrepared() = Unit
+
+        override fun onVideoPlaybackSpeedChanged() = Unit
+
+        override fun onVideoMetadataExtracted(metadata: ExtractedVideoMetadata) {
+            if (ticket == preparingTicket) this@AheadPlayback.metadata = metadata
+        }
+
+        override fun onVideoAheadReady() = machine.onPrepared(ticket)
+
+        override fun onVideoError() {
+            // A player that failed is thrown away, as the screen does for the one on screen
+            if (ticket == preparingTicket) dropHiddenVideo()
+            machine.onFailed(ticket)
+        }
+    }
+
+    private fun dropHiddenVideo() {
+        val failed = hiddenVideo ?: return
+        hiddenVideo = null
+        failed.videoPlayer.release()
+        (failed.root.parent as? ViewGroup)?.removeView(failed.root)
+    }
+
+    private inner class HiddenImageListener(
+        private val ticket: Int,
+    ) : OnImagePlayerEventListener {
+        override fun onImageFinished() = Unit
+
+        override fun onImagePrepared() = Unit
+
+        override fun onImageDecodedAhead() = machine.onPrepared(ticket)
+
+        override fun onImageError() = machine.onFailed(ticket)
+    }
+}

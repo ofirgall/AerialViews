@@ -3,6 +3,7 @@ package com.neilturner.aerialviews.ui.core
 import android.content.Context
 import android.os.SystemClock
 import android.util.AttributeSet
+import android.view.SurfaceView
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -17,6 +18,7 @@ import com.neilturner.aerialviews.models.enums.ProgressBarLocation
 import com.neilturner.aerialviews.models.enums.ProgressBarType
 import com.neilturner.aerialviews.models.prefs.GeneralPrefs
 import com.neilturner.aerialviews.models.videos.AerialMedia
+import com.neilturner.aerialviews.myrpi.ahead.AheadConfig
 import com.neilturner.aerialviews.services.philips.PhilipsMediaCodecAdapterFactory
 import com.neilturner.aerialviews.ui.controls.ProgressBarEvent
 import com.neilturner.aerialviews.ui.controls.ProgressState
@@ -54,6 +56,12 @@ class VideoPlayerView
             Runnable {
                 listener?.onVideoAlmostFinished()
             }
+
+        // myrpi: tells the screen the next item should start loading (see myrpi/ahead)
+        private val nearEndRunnable = Runnable { listener?.onVideoNearEnd() }
+        private var aheadPending = false
+        private var aheadFrameRendered = false
+        private var aheadReported = false
         private var canChangePlaybackSpeedRunnable = Runnable { this.canChangePlaybackSpeed = true }
         private var onErrorRunnable =
             Runnable {
@@ -122,6 +130,7 @@ class VideoPlayerView
             mainScope.cancel()
             // Clear all callbacks to prevent context references
             removeCallbacks(almostFinishedRunnable)
+            removeCallbacks(nearEndRunnable)
             removeCallbacks(canChangePlaybackSpeedRunnable)
             removeCallbacks(onErrorRunnable)
             stopStallWatchdog()
@@ -134,6 +143,7 @@ class VideoPlayerView
         fun setVideo(media: AerialMedia) {
             // A pending finish timer belongs to the previous video, not this one.
             removeCallbacks(almostFinishedRunnable)
+            removeCallbacks(nearEndRunnable)
             stopStallWatchdog()
             state = VideoState() // Reset params for each video
             state.type = media.source
@@ -245,6 +255,7 @@ class VideoPlayerView
             exoPlayer.playWhenReady = false
             pausedTimestamp = System.currentTimeMillis()
             removeCallbacks(almostFinishedRunnable)
+            removeCallbacks(nearEndRunnable)
             stopStallWatchdog()
         }
 
@@ -263,12 +274,14 @@ class VideoPlayerView
          */
         fun suspendPlayback() {
             removeCallbacks(almostFinishedRunnable)
+            removeCallbacks(nearEndRunnable)
             stopStallWatchdog()
             exoPlayer.playWhenReady = false
         }
 
         fun stop() {
             removeCallbacks(almostFinishedRunnable)
+            removeCallbacks(nearEndRunnable)
             stopStallWatchdog()
             exoPlayer.stop()
         }
@@ -278,6 +291,45 @@ class VideoPlayerView
 
         override fun onRenderedFirstFrame() {
             DreamTiming.mark("video.firstFrame")
+            aheadFrameRendered = true
+            reportAheadReady()
+        }
+
+        /**
+         * myrpi: loads [media] without playing it or telling the screen it started. When its first
+         * frame is on this player's surface, the listener gets [OnVideoPlayerEventListener.onVideoAheadReady].
+         * [activateAhead] then starts it.
+         */
+        fun prepareAhead(media: AerialMedia) {
+            exoPlayer.playWhenReady = false
+            aheadPending = true
+            aheadFrameRendered = false
+            aheadReported = false
+            setVideo(media)
+        }
+
+        private fun reportAheadReady() {
+            if (!aheadPending || aheadReported || !aheadFrameRendered || !state.prepared) return
+            if (exoPlayer.playbackState != Player.STATE_READY) return
+            aheadReported = true
+            listener?.onVideoAheadReady()
+        }
+
+        /** myrpi: starts the item that [prepareAhead] loaded, as if it had just become ready. */
+        fun activateAhead() {
+            aheadPending = false
+            state.ready = true
+            start()
+            if (GeneralPrefs.refreshRateSwitching && PermissionHelper.hasSystemOverlayPermission(context)) {
+                refreshRateHelper.setRefreshRate(exoPlayer.videoFormat?.frameRate)
+            }
+            setupAlmostFinishedRunnable()
+        }
+
+        /** myrpi: of two video views on top of each other, the one on screen is "on top". */
+        @OptIn(UnstableApi::class)
+        fun setSurfaceOnTop(onTop: Boolean) {
+            (videoSurfaceView as? SurfaceView)?.setZOrderMediaOverlay(onTop)
         }
 
         @OptIn(UnstableApi::class)
@@ -302,7 +354,7 @@ class VideoPlayerView
 
                 Player.STATE_BUFFERING -> {
                     Timber.i("Buffering...")
-                    if (progressBar) GlobalBus.post(ProgressBarEvent(ProgressState.PAUSE))
+                    if (progressBar && !aheadPending) GlobalBus.post(ProgressBarEvent(ProgressState.PAUSE))
                 }
             }
 
@@ -331,6 +383,7 @@ class VideoPlayerView
                 state.prepared = true
 
                 if (state.startPosition > 0) {
+                    aheadFrameRendered = false
                     Timber.i("Seeking to ${state.startPosition.milliseconds}")
                     player?.seekTo(state.startPosition)
                     return // Let the next STATE_READY (post-seek) handle the rest
@@ -362,6 +415,8 @@ class VideoPlayerView
                     Timber.i("Preparing again...")
                 }
             }
+
+            reportAheadReady()
         }
 
         override fun onMediaItemTransition(
@@ -395,6 +450,7 @@ class VideoPlayerView
         override fun onPlayerError(error: PlaybackException) {
             super.onPlayerError(error)
             removeCallbacks(almostFinishedRunnable)
+            removeCallbacks(nearEndRunnable)
             stopStallWatchdog()
 
             if (retryWithoutSeparateAudio()) return
@@ -572,6 +628,7 @@ class VideoPlayerView
 
         private fun setupAlmostFinishedRunnable() {
             removeCallbacks(almostFinishedRunnable)
+            removeCallbacks(nearEndRunnable)
 
             // Nothing to count down when there is no end position: a live stream would be cut off
             // mid-play, and media that reported no duration never had a reliable length to trust.
@@ -632,6 +689,7 @@ class VideoPlayerView
             } else {
                 Timber.i("Video will finish in: ${delay.milliseconds}")
                 postDelayed(almostFinishedRunnable, delay)
+                postDelayed(nearEndRunnable, (delay - AheadConfig.LEAD_MS).coerceAtLeast(0))
             }
         }
 
@@ -697,6 +755,12 @@ class VideoPlayerView
             fun onVideoPlaybackSpeedChanged()
 
             fun onVideoMetadataExtracted(metadata: ExtractedVideoMetadata)
+
+            /** myrpi: the item has [AheadConfig.LEAD_MS] left, so the next one can start loading. */
+            fun onVideoNearEnd() {}
+
+            /** myrpi: an item loaded with [prepareAhead] has its first frame on the surface. */
+            fun onVideoAheadReady() {}
         }
 
         companion object {
