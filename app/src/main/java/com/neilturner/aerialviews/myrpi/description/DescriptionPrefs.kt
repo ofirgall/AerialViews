@@ -2,36 +2,38 @@ package com.neilturner.aerialviews.myrpi.description
 
 import android.content.SharedPreferences
 import com.chibatching.kotpref.KotprefModel
+import com.neilturner.aerialviews.myrpi.appearance.AppearanceMigration
+import com.neilturner.aerialviews.myrpi.appearance.AppearanceMigrationStore
+import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
 
-/** Same SharedPreferences file as the video prefs. The ADB settings allow-list uses these key names. */
+/**
+ * Same SharedPreferences file as the video prefs. Touching this object runs the two one-time
+ * migrations: the old single switch into three, and the three switches into sizes. The lines'
+ * sizes live in [AppearanceSettings]; the booleans here only say whether a line is on (not Off).
+ */
 object DescriptionPrefs : KotprefModel() {
     override val kotprefName = "${context.packageName}_preferences"
 
-    var titleEnabled by booleanPref(true, InfoSwitchMigration.TITLE_KEY)
-    var textEnabled by booleanPref(true, InfoSwitchMigration.TEXT_KEY)
-    var sourceEnabled by booleanPref(true, InfoSwitchMigration.SOURCE_KEY)
-
     init {
         InfoSwitchMigration.run(SharedPrefsStore(preferences))
+        AppearanceMigration.run(SharedPrefsMigrationStore(preferences))
     }
 
-    fun isOn(part: InfoPart): Boolean =
-        when (part) {
-            InfoPart.TITLE -> titleEnabled
-            InfoPart.DESCRIPTION -> textEnabled
-            InfoPart.SOURCE -> sourceEnabled
-        }
+    /** Does nothing, but makes sure the migrations have run before the settings are read. */
+    fun ensureMigrated() = Unit
 
-    fun set(
-        part: InfoPart,
-        on: Boolean,
-    ) {
+    val titleEnabled: Boolean get() = isOn(InfoPart.TITLE)
+    val textEnabled: Boolean get() = isOn(InfoPart.DESCRIPTION)
+    val sourceEnabled: Boolean get() = isOn(InfoPart.SOURCE)
+
+    fun isOn(part: InfoPart): Boolean = preferences.getString(sizeSetting(part).key, null) != "off"
+
+    private fun sizeSetting(part: InfoPart) =
         when (part) {
-            InfoPart.TITLE -> titleEnabled = on
-            InfoPart.DESCRIPTION -> textEnabled = on
-            InfoPart.SOURCE -> sourceEnabled = on
+            InfoPart.TITLE -> AppearanceSettings.TITLE_SIZE
+            InfoPart.DESCRIPTION -> AppearanceSettings.TEXT_SIZE
+            InfoPart.SOURCE -> AppearanceSettings.SOURCE_SIZE
         }
-    }
 
     private class SharedPrefsStore(
         private val prefs: SharedPreferences,
@@ -44,6 +46,26 @@ object DescriptionPrefs : KotprefModel() {
 
         override fun remove(key: String) {
             prefs.edit().remove(key).apply()
+        }
+    }
+
+    private class SharedPrefsMigrationStore(
+        private val prefs: SharedPreferences,
+    ) : AppearanceMigrationStore {
+        override fun getBoolean(key: String): Boolean? = runCatching { prefs.getBoolean(key, true) }.getOrNull()
+
+        override fun hasKey(key: String): Boolean = prefs.contains(key)
+
+        override fun apply(
+            puts: Map<String, String>,
+            removes: Set<String>,
+        ) {
+            prefs
+                .edit()
+                .apply {
+                    puts.forEach { (k, v) -> putString(k, v) }
+                    removes.forEach { remove(it) }
+                }.commit()
         }
     }
 }

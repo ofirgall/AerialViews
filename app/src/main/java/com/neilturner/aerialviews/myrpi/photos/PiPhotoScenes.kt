@@ -1,5 +1,7 @@
 package com.neilturner.aerialviews.myrpi.photos
 
+import com.neilturner.aerialviews.models.enums.SceneType
+
 /** The panel's scenes, and how the Pi's photo subjects fall under them (design.md, "Scenes across sources"). */
 object PiPhotoScenes {
     val ALL = listOf("nature", "sea", "beach", "city", "space", "aerial", "abstract")
@@ -22,6 +24,15 @@ object PiPhotoScenes {
             "earth_from_space" to setOf("space"),
             "aerial" to setOf("aerial"),
         )
+
+    /** The photo's scene for the info line: the first of [ALL] its subjects fall under that the app names; UNKNOWN if none. */
+    fun sceneTypeOf(photo: PiPhoto): SceneType {
+        val scenes = photo.subjects.flatMap(::scenesFor).toSet()
+        return ALL
+            .filter { it in scenes }
+            .map { SceneType.fromString(it) }
+            .firstOrNull { it != SceneType.UNKNOWN } ?: SceneType.UNKNOWN
+    }
 
     private fun key(subject: String) =
         subject

@@ -49,6 +49,7 @@ class PiPhotosMediaProvider(
                     metadata =
                         AerialMediaMetadata(
                             title = it.title.trim(),
+                            scene = PiPhotoScenes.sceneTypeOf(it),
                             sourceLine = it.sourceLine,
                             photoSourceId = PiPhotoSources.idOf(it),
                         ),
