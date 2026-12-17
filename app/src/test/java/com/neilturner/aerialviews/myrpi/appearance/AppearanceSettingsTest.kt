@@ -76,4 +76,163 @@ class AppearanceSettingsTest {
         assertNull(SettingsAllowList.byKey.getValue("playback_max_video_length").check("0"))
         assertNotNull(SettingsAllowList.byKey.getValue("playback_max_video_length").check("45"))
     }
+
+    private val sliders =
+        listOf(
+            AppearanceSettings.TITLE_SIZE,
+            AppearanceSettings.TEXT_SIZE,
+            AppearanceSettings.SOURCE_SIZE,
+            AppearanceSettings.SCENE_SIZE,
+            AppearanceSettings.INFO_SHADOW,
+            AppearanceSettings.INFO_OPACITY,
+            AppearanceSettings.CLOCK_SIZE,
+            AppearanceSettings.CLOCK_SHADOW,
+            AppearanceSettings.CLOCK_OPACITY,
+            AppearanceSettings.FADE_STRENGTH,
+            AppearanceSettings.FADE_HEIGHT,
+            AppearanceSettings.PHOTO_TIME,
+            AppearanceSettings.VIDEO_LIMIT,
+        )
+
+    private val choices =
+        listOf(
+            AppearanceSettings.INFO_FONT,
+            AppearanceSettings.CLOCK_FONT,
+            AppearanceSettings.CLOCK_FORMAT,
+            AppearanceSettings.CLOCK_CORNER,
+        )
+
+    @Test
+    fun `sizes, shadows, opacities, fade and timing are sliders, fonts, format and corner are choices`() {
+        for (s in sliders) assertEquals(AppearanceSettings.Control.SLIDER, s.control, s.key)
+        for (s in choices) assertEquals(AppearanceSettings.Control.CHOICE, s.control, s.key)
+        assertEquals(AppearanceSettings.stepped.toSet(), (sliders + choices).toSet())
+    }
+
+    @Test
+    fun `index finds the current value and falls back to the default`() {
+        val size = AppearanceSettings.TITLE_SIZE
+        assertEquals(0, size.index("off"))
+        assertEquals(3, size.index("l"))
+        assertEquals(2, size.index("bogus"))
+        assertEquals(2, size.index(null))
+    }
+
+    @Test
+    fun `opacity grows to the right and the default stays 100`() {
+        for (s in listOf(AppearanceSettings.INFO_OPACITY, AppearanceSettings.CLOCK_OPACITY)) {
+            assertEquals(listOf("40", "55", "70", "85", "100"), s.choices.map { it.value })
+            assertEquals("100", s.default)
+            assertEquals("85", s.step("70", 1))
+        }
+    }
+
+    @Test
+    fun `the clock corners are in screen order`() {
+        assertEquals(listOf("top_left", "top_right", "bottom_right"), AppearanceSettings.CLOCK_CORNER.choices.map { it.value })
+        assertEquals("top_right", AppearanceSettings.CLOCK_CORNER.default)
+    }
+
+    @Test
+    fun `sizes start at Off and the video limit ends at No limit`() {
+        assertEquals(
+            "off",
+            AppearanceSettings.TITLE_SIZE.choices
+                .first()
+                .value,
+        )
+        assertEquals(
+            "Off",
+            AppearanceSettings.CLOCK_SIZE.choices
+                .first()
+                .label,
+        )
+        assertEquals(
+            "0",
+            AppearanceSettings.VIDEO_LIMIT.choices
+                .last()
+                .value,
+        )
+        assertEquals(
+            "No limit",
+            AppearanceSettings.VIDEO_LIMIT.choices
+                .last()
+                .label,
+        )
+        assertEquals("0", AppearanceSettings.VIDEO_LIMIT.default)
+    }
+
+    @Test
+    fun `a choice cycles to the next option and wraps`() {
+        val corner = AppearanceSettings.CLOCK_CORNER
+        assertEquals("top_right", corner.cycle("top_left"))
+        assertEquals("bottom_right", corner.cycle("top_right"))
+        assertEquals("top_left", corner.cycle("bottom_right"))
+        assertEquals("open_sans", AppearanceSettings.INFO_FONT.cycle("google_sans"))
+        assertEquals("google_sans", AppearanceSettings.INFO_FONT.cycle("open_sans"))
+    }
+
+    @Test
+    fun `the four categories each fit a page of seven rows`() {
+        assertEquals(listOf("Info", "Clock", "Bottom fade", "Timing"), AppearanceSettings.categories.map { it.title })
+        for (c in AppearanceSettings.categories) assertTrue(c.settings.size in 1..7, c.id)
+        assertEquals(
+            listOf(
+                AppearanceSettings.TITLE_SIZE,
+                AppearanceSettings.TEXT_SIZE,
+                AppearanceSettings.SOURCE_SIZE,
+                AppearanceSettings.SCENE_SIZE,
+                AppearanceSettings.INFO_SHADOW,
+                AppearanceSettings.INFO_FONT,
+                AppearanceSettings.INFO_OPACITY,
+            ),
+            AppearanceSettings.categories[0].settings,
+        )
+        assertEquals(
+            listOf(AppearanceSettings.PHOTO_TIME, AppearanceSettings.VIDEO_LIMIT, AppearanceSettings.LOOP_VIDEO),
+            AppearanceSettings.categories[3].settings,
+        )
+    }
+
+    private fun summary(
+        id: String,
+        values: Map<String, String> = emptyMap(),
+        loop: Boolean = false,
+    ) = AppearanceSettings.summary(
+        AppearanceSettings.categories.first { it.id == id },
+        { values[it.key] ?: it.default },
+        { loop },
+    )
+
+    @Test
+    fun `summaries are one line from the current values`() {
+        assertEquals("Medium \u00b7 Top right \u00b7 12 hour", summary("clock"))
+        assertEquals(
+            "Large \u00b7 Bottom right \u00b7 24 hour",
+            summary("clock", mapOf("clock_overlay_size" to "l", "clock_overlay_corner" to "bottom_right", "clock_format" to "HOUR_24")),
+        )
+        assertEquals("Title Medium \u00b7 Description Medium", summary("info"))
+        assertEquals(
+            "Title Off \u00b7 Description Small",
+            summary(
+                "info",
+                mapOf(
+                    "description_title_size" to "off",
+                    "description_text_size" to "s",
+                ),
+            ),
+        )
+        assertEquals("Medium \u00b7 Medium height", summary("fade"))
+        assertEquals("Photos 30 s \u00b7 Videos No limit", summary("timing"))
+        assertEquals(
+            "Photos 1 min \u00b7 Videos 5 min \u00b7 Loop",
+            summary("timing", mapOf("slideshow_speed" to "60", "playback_max_video_length" to "300"), loop = true),
+        )
+    }
+
+    @Test
+    fun `a hidden clock and a fade that is off say Off`() {
+        assertEquals("Off", summary("clock", mapOf("clock_overlay_size" to "off")))
+        assertEquals("Off", summary("fade", mapOf("bottom_fade_strength" to "off")))
+    }
 }

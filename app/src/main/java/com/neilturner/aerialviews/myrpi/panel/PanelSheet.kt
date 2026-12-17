@@ -127,7 +127,7 @@ internal fun PanelSheetContent(
     Column(
         Modifier
             .fillMaxWidth()
-            .then(if (state.page == PanelPage.TOP) Modifier else Modifier.fillMaxHeight(0.74f))
+            .then(if (state.page != PanelPage.SOURCES) Modifier else Modifier.fillMaxHeight(0.74f))
             .background(
                 // Dark enough behind the top line already, so text stays readable over bright photos
                 // The sheet is tall, so the top line sits near its top: the gradient darkens early
@@ -162,17 +162,17 @@ internal fun PanelSheetContent(
                                 }
                             }
 
-                            PanelButton.SOURCE_SETTINGS -> {
-                                Triple(R.drawable.ic_panel_photo, "Source settings", true)
+                            PanelButton.SOURCES -> {
+                                Triple(R.drawable.ic_panel_photo, "Sources", true)
                             }
 
-                            PanelButton.APPEARANCE -> {
-                                Triple(R.drawable.ic_panel_description, "Appearance", true)
+                            PanelButton.SETTINGS -> {
+                                Triple(R.drawable.ic_panel_description, "Settings", true)
                             }
 
-                            PanelButton.OPEN_DEFAULT -> {
+                            PanelButton.GOOGLE_SCREENSAVER -> {
                                 if (state.defaultSaverAvailable) {
-                                    Triple(R.drawable.ic_panel_space, "Open default screensaver", true)
+                                    Triple(R.drawable.ic_panel_space, "Google screensaver", true)
                                 } else {
                                     Triple(R.drawable.ic_panel_space, PanelState.MSG_NOT_AVAILABLE, false)
                                 }
@@ -184,9 +184,9 @@ internal fun PanelSheetContent(
         }
 
         when (state.page) {
-            PanelPage.TOP -> Unit
+            PanelPage.BAR -> Unit
             PanelPage.SOURCES -> SourcesPage(state)
-            PanelPage.APPEARANCE -> AppearancePage(state)
+            PanelPage.SETTINGS_LIST, PanelPage.SETTINGS_PAGE -> SettingsPlaceholder(state)
         }
 
         // A fixed-height line, so a message appearing doesn't move the rows
@@ -222,32 +222,28 @@ private fun SourcesPage(state: PanelState) {
 private val ENTRY_HEIGHT = 34.dp
 private val LIST_WIDTH = 560.dp
 
-/** The Appearance list: [AppearanceLayout.VISIBLE] entries from `appearanceTop`, so the selected row is always drawn. */
+/**
+ * Stand-in until the side panel is drawn (task 2.2): the category list or the open category's rows,
+ * in the bottom sheet, with no scrolling since a page has at most [AppearanceSettings.MAX_ROWS] rows.
+ */
 @Composable
-private fun AppearancePage(state: PanelState) {
+private fun SettingsPlaceholder(state: PanelState) {
     Spacer(Modifier.height(12.dp))
-    Column(Modifier.width(LIST_WIDTH).height(ENTRY_HEIGHT * AppearanceLayout.VISIBLE)) {
-        val shown = AppearanceLayout.entries.drop(state.appearanceTop).take(AppearanceLayout.VISIBLE)
-        for (entry in shown) {
-            when (entry) {
-                is AppearanceLayout.Entry.Heading -> {
-                    Box(
-                        Modifier.fillMaxWidth().height(ENTRY_HEIGHT).padding(start = 16.dp, bottom = 4.dp),
-                        contentAlignment = Alignment.BottomStart,
-                    ) {
-                        Text(entry.text.uppercase(), style = panelText(12, FontWeight.SemiBold, 0.6f), maxLines = 1)
+    Column(Modifier.width(LIST_WIDTH).height(ENTRY_HEIGHT * AppearanceSettings.MAX_ROWS)) {
+        if (state.page == PanelPage.SETTINGS_LIST) {
+            for ((i, category) in AppearanceSettings.categories.withIndex()) {
+                val summary = AppearanceSettings.summary(category, state::stepped, state::toggled)
+                SettingRow(category.title, summary, state.category == i)
+            }
+        } else {
+            for ((i, setting) in state.categoryRows.withIndex()) {
+                val (label, value) =
+                    when (setting) {
+                        is AppearanceSettings.Stepped -> setting.label to setting.label(state.stepped(setting))
+                        is AppearanceSettings.Toggle -> setting.label to if (state.toggled(setting)) "On" else "Off"
+                        else -> "" to ""
                     }
-                }
-
-                is AppearanceLayout.Entry.Row -> {
-                    val (label, value) =
-                        when (val setting = entry.setting) {
-                            is AppearanceSettings.Stepped -> setting.label to setting.label(state.stepped(setting))
-                            is AppearanceSettings.Toggle -> setting.label to if (state.toggled(setting)) "On" else "Off"
-                            else -> "" to ""
-                        }
-                    SettingRow(label, value, state.selection.row == entry.index + 1)
-                }
+                SettingRow(label, value, state.settingsRow == i)
             }
         }
     }

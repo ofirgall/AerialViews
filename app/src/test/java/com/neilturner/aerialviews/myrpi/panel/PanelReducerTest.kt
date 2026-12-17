@@ -7,13 +7,14 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
+import com.neilturner.aerialviews.myrpi.description.Preview
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class PanelReducerTest {
-    /** Opened with the Source settings page showing and its first card selected, where most tests work. */
+    /** Opened with the Sources sheet showing and its first card selected, where most tests work. */
     private fun opened(
         base: PanelState = PanelState(),
         now: Long = 0,
@@ -29,16 +30,24 @@ class PanelReducerTest {
         now: Long = 0,
     ) = PanelReducer.reduce(this, PanelEvent.Key(key, now))
 
+    /** Back until the panel is closed; the result of the last press. */
+    private fun PanelState.backOut(): PanelResult {
+        var r = PanelResult(this)
+        while (r.state.open) r = r.state.press(KEY_BACK)
+        return r
+    }
+
     private fun PanelState.at(
         row: Int,
         col: Int,
     ) = copy(selection = PanelSelection(row, col))
 
     @Test
-    fun `opening shows the top line alone with Pause selected`() {
+    fun `opening shows the bar alone with Pause selected`() {
         val s = rawOpen()
         assertTrue(s.open)
-        assertEquals(PanelPage.TOP, s.page)
+        assertEquals(PanelPage.BAR, s.page)
+        assertEquals(PanelSurface.BAR, s.surface)
         assertEquals(PanelItem.Button(PanelButton.PAUSE), s.selectedItem)
     }
 
@@ -161,7 +170,7 @@ class PanelReducerTest {
                 .press(KEY_U)
                 .state.selection,
         )
-        // Between the top line and the page the column doesn't carry over: down enters the first item
+        // Between the bar and the sheet the column doesn't carry over: down enters the first item
         assertEquals(
             PanelSelection(1, 0),
             opened(base)
@@ -210,10 +219,7 @@ class PanelReducerTest {
         assertTrue(PanelSource.Photo("nasa") in on.state.sourcesOn)
         assertEquals(
             listOf(PanelEffect.Close(changedSources = false, changedScenes = false)),
-            on.state
-                .at(0, 0)
-                .press(KEY_BACK)
-                .effects,
+            on.state.backOut().effects,
         )
     }
 
@@ -359,7 +365,7 @@ class PanelReducerTest {
     @Test
     fun `back closes and reports what changed`() {
         var s = opened().press(KEY_OK).state // Apple off
-        val r = s.at(0, 0).press(KEY_BACK)
+        val r = s.backOut()
         assertFalse(r.state.open)
         assertEquals(listOf(PanelEffect.Close(changedSources = true, changedScenes = false)), r.effects)
         // Turned off and on again: nothing changed
@@ -371,24 +377,23 @@ class PanelReducerTest {
                 .state
         assertEquals(
             listOf(PanelEffect.Close(changedSources = false, changedScenes = false)),
-            s.at(0, 0).press(KEY_BACK).effects,
+            s.backOut().effects,
         )
         s = opened().at(3, 3).press(KEY_OK).state
         assertEquals(
             listOf(PanelEffect.Close(changedSources = false, changedScenes = true)),
-            s.at(0, 0).press(KEY_BACK).effects,
+            s.backOut().effects,
         )
     }
 
     @Test
-    fun `reopening starts again on the top line with the choices kept`() {
+    fun `reopening starts again on the bar with the choices kept`() {
         val closed =
             opened()
                 .at(3, 3)
                 .press(KEY_OK)
                 .state
-                .at(0, 0)
-                .press(KEY_BACK)
+                .backOut()
                 .state
         val s = rawOpen(closed, 50)
         assertEquals(PanelLayout.opening, s.selection)
@@ -396,30 +401,18 @@ class PanelReducerTest {
     }
 
     @Test
-    fun `stays open at 9_9 seconds and closes at 10 seconds`() {
-        val s = opened(now = 1_000)
-        assertTrue(PanelReducer.reduce(s, PanelEvent.Tick(10_900)).state.open)
-        val r = PanelReducer.reduce(s, PanelEvent.Tick(11_000))
-        assertFalse(r.state.open)
-        assertEquals(listOf(PanelEffect.Close(false, false)), r.effects)
-    }
-
-    @Test
-    fun `input resets the idle limit`() {
-        var s = opened(now = 0)
-        s = s.press(KEY_R, now = 9_000).state
-        assertTrue(PanelReducer.reduce(s, PanelEvent.Tick(18_900)).state.open)
-        assertFalse(PanelReducer.reduce(s, PanelEvent.Tick(19_000)).state.open)
-        // even a key the panel ignores counts
-        s = s.press(KEYCODE_VOLUME_UP, now = 15_000).state
-        assertTrue(PanelReducer.reduce(s, PanelEvent.Tick(24_900)).state.open)
-    }
-
-    @Test
     fun `tick and keys do nothing while closed`() {
         val s = PanelState()
         assertEquals(PanelResult(s), PanelReducer.reduce(s, PanelEvent.Tick(99_999)))
         assertEquals(PanelResult(s), s.press(KEY_OK))
+    }
+
+    @Test
+    fun `the pause button follows the screensaver when a new item starts`() {
+        var s = opened().copy(paused = true)
+        s = PanelReducer.reduce(s, PanelEvent.PlaybackPaused(false)).state
+        assertFalse(s.paused)
+        assertTrue(s.open)
     }
 
     private companion object {
@@ -432,26 +425,16 @@ class PanelReducerTest {
         const val KEYCODE_VOLUME_UP = 24
     }
 
-    @Test
-    fun `the pause button follows the screensaver when a new item starts`() {
-        var s = opened().copy(paused = true)
-        s = PanelReducer.reduce(s, PanelEvent.PlaybackPaused(false)).state
-        assertFalse(s.paused)
-        assertTrue(s.open)
-    }
-
-    // --- Pages ---
-
     private fun PanelState.go(vararg keys: Int): PanelState = keys.fold(this) { st, k -> st.press(k).state }
 
-    private val sourceSettings = 1
-    private val appearanceButton = 2
-    private val openDefault = 3
+    private fun PanelState.tick(now: Long) = PanelReducer.reduce(this, PanelEvent.Tick(now)).state
+
+    // --- The bar ---
 
     @Test
-    fun `the top line is Pause, Source settings, Appearance and Open default screensaver`() {
+    fun `the bar is Pause, Sources, Settings and Google screensaver`() {
         assertEquals(
-            listOf(PanelButton.PAUSE, PanelButton.SOURCE_SETTINGS, PanelButton.APPEARANCE, PanelButton.OPEN_DEFAULT),
+            listOf(PanelButton.PAUSE, PanelButton.SOURCES, PanelButton.SETTINGS, PanelButton.GOOGLE_SCREENSAVER),
             PanelLayout.buttons,
         )
     }
@@ -468,133 +451,201 @@ class PanelReducerTest {
     }
 
     @Test
-    fun `up and down do nothing on the top line while no page is open`() {
+    fun `up and down do nothing on the bar`() {
         val s = rawOpen()
         assertEquals(s.selection, s.go(KEY_D).selection)
         assertEquals(s.selection, s.go(KEY_U).selection)
     }
 
     @Test
-    fun `OK on Source settings opens that page with its first card selected`() {
+    fun `OK on Pause toggles it`() {
+        val r = rawOpen().press(KEY_OK)
+        assertTrue(r.state.paused)
+        assertEquals(listOf(PanelEffect.TogglePause(true)), r.effects)
+        assertEquals(listOf(PanelEffect.TogglePause(false)), r.state.press(KEY_OK).effects)
+    }
+
+    @Test
+    fun `OK on Sources opens the sheet with its first card selected`() {
         val r = rawOpen().go(KEY_R).press(KEY_OK)
         assertEquals(PanelPage.SOURCES, r.state.page)
+        assertEquals(PanelSurface.BAR, r.state.surface)
         assertEquals(PanelSelection(PanelLayout.ROW_VIDEOS, 0), r.state.selection)
         assertTrue(r.effects.isEmpty())
-        assertTrue(r.state.open)
     }
 
     @Test
-    fun `OK on Appearance opens that page with its first row selected`() {
+    fun `OK on Settings opens the category list on the side`() {
         val r = rawOpen().go(KEY_R, KEY_R).press(KEY_OK)
-        assertEquals(PanelPage.APPEARANCE, r.state.page)
-        assertEquals(PanelSelection(1, 0), r.state.selection)
-        assertEquals(PanelItem.Setting(0), r.state.selectedItem)
-        assertEquals(0, r.state.appearanceTop)
+        assertEquals(PanelPage.SETTINGS_LIST, r.state.page)
+        assertEquals(PanelSurface.SIDE, r.state.surface)
+        assertEquals(PanelItem.Category(0), r.state.selectedItem)
+        assertTrue(r.effects.isEmpty())
     }
 
     @Test
-    fun `up from a page's first row goes to its button, and down from the top line goes back in`() {
+    fun `up from the Sources sheet's first row goes to its bar button, and down goes back in`() {
         val src = rawOpen().go(KEY_R, KEY_OK, KEY_U)
         assertEquals(PanelPage.SOURCES, src.page)
-        assertEquals(PanelSelection(0, sourceSettings), src.selection)
+        assertEquals(PanelSelection(0, 1), src.selection)
         assertEquals(PanelSelection(1, 0), src.go(KEY_D).selection)
-        val app = rawOpen().go(KEY_R, KEY_R, KEY_OK, KEY_U)
-        assertEquals(PanelPage.APPEARANCE, app.page)
-        assertEquals(PanelSelection(0, appearanceButton), app.selection)
-        assertEquals(PanelSelection(1, 0), app.go(KEY_D).selection)
     }
 
     @Test
-    fun `back on a page returns to the top line with that page's button selected, then closes`() {
-        for ((presses, col) in listOf(1 to sourceSettings, 2 to appearanceButton)) {
-            var s = rawOpen()
-            repeat(presses) { s = s.go(KEY_R) }
-            s = s.go(KEY_OK, KEY_D)
-            val back = s.press(KEY_BACK)
-            assertTrue(back.state.open)
-            assertEquals(PanelPage.TOP, back.state.page)
-            assertEquals(PanelSelection(0, col), back.state.selection)
-            assertTrue(back.effects.isEmpty())
-            val closed = back.state.press(KEY_BACK)
-            assertFalse(closed.state.open)
-            assertEquals(listOf(PanelEffect.Close(false, false)), closed.effects)
-        }
-    }
-
-    @Test
-    fun `back from the top line closes even when a page is open under it`() {
-        val s = rawOpen().go(KEY_R, KEY_OK, KEY_U)
-        assertFalse(s.press(KEY_BACK).state.open)
-    }
-
-    @Test
-    fun `back on the Sources page keeps the choices made there`() {
-        val s = rawOpen().go(KEY_R, KEY_OK, KEY_OK, KEY_BACK, KEY_BACK)
-        assertFalse(s.open)
-        assertFalse(PanelSource.APPLE in s.sourcesOn)
-    }
-
-    @Test
-    fun `idle close works on every page and keeps the choices`() {
-        val sources =
-            rawOpen(now = 0)
-                .press(KEY_R, 100)
-                .state
-                .press(KEY_OK, 200)
-                .state
-                .press(KEY_OK, 300)
-                .state
-        val r = PanelReducer.reduce(sources, PanelEvent.Tick(10_300))
-        assertFalse(r.state.open)
-        assertFalse(PanelSource.APPLE in r.state.sourcesOn)
-        assertEquals(listOf(PanelEffect.Close(changedSources = true, changedScenes = false)), r.effects)
-
-        val app = rawOpen(now = 0).go(KEY_R, KEY_R, KEY_OK).press(KEY_R, 500).state
-        val closed = PanelReducer.reduce(app, PanelEvent.Tick(10_499))
-        assertTrue(closed.state.open)
-        val done = PanelReducer.reduce(app, PanelEvent.Tick(10_500))
-        assertFalse(done.state.open)
-        assertEquals("l", done.state.stepped(AppearanceSettings.TITLE_SIZE))
-
-        val top = rawOpen(now = 0)
-        assertFalse(PanelReducer.reduce(top, PanelEvent.Tick(10_000)).state.open)
-    }
-
-    @Test
-    fun `reopening starts on the top line again`() {
-        val s = rawOpen().go(KEY_R, KEY_R, KEY_OK, KEY_BACK, KEY_BACK)
-        val again = rawOpen(s, 9)
-        assertEquals(PanelPage.TOP, again.page)
-        assertEquals(PanelLayout.opening, again.selection)
-    }
-
-    // --- Open default screensaver ---
-
-    @Test
-    fun `OK on Open default screensaver closes the panel and asks to start it`() {
+    fun `OK on Google screensaver closes the panel and asks to start it`() {
         val r = rawOpen().go(KEY_R, KEY_R, KEY_R).press(KEY_OK)
         assertFalse(r.state.open)
         assertEquals(listOf(PanelEffect.Close(false, false), PanelEffect.OpenDefaultScreensaver), r.effects)
     }
 
     @Test
-    fun `without the permission Open default screensaver says not available and does nothing else`() {
-        val base = PanelState(defaultSaverAvailable = false)
-        val r = rawOpen(base).go(KEY_R, KEY_R, KEY_R).press(KEY_OK)
+    fun `without the permission Google screensaver says not available and does nothing else`() {
+        val r = rawOpen(PanelState(defaultSaverAvailable = false)).go(KEY_R, KEY_R, KEY_R).press(KEY_OK)
         assertTrue(r.state.open)
         assertEquals(PanelState.MSG_NOT_AVAILABLE, r.state.message)
         assertTrue(r.effects.isEmpty())
     }
 
-    // --- Appearance ---
-
-    private fun appearance(base: PanelState = PanelState()) = rawOpen(base).go(KEY_R, KEY_R, KEY_OK)
-
-    private fun PanelState.row(setting: Any) = copy(selection = PanelSelection(1 + AppearanceLayout.rows.indexOf(setting), 0))
+    // --- Back, one level at a time ---
 
     @Test
-    fun `right and left step a value and save it`() {
-        var r = appearance().row(AppearanceSettings.TITLE_SIZE).press(KEY_R)
+    fun `back from Sources goes to the bar with Sources selected, then closes`() {
+        val bar = rawOpen().go(KEY_R, KEY_OK, KEY_D).press(KEY_BACK)
+        assertTrue(bar.state.open)
+        assertEquals(PanelPage.BAR, bar.state.page)
+        assertEquals(PanelSelection(0, 1), bar.state.selection)
+        assertTrue(bar.effects.isEmpty())
+        val closed = bar.state.press(KEY_BACK)
+        assertFalse(closed.state.open)
+        assertEquals(listOf(PanelEffect.Close(false, false)), closed.effects)
+    }
+
+    @Test
+    fun `back from a category page goes to the list with that category selected, then the bar with Settings selected, then closes`() {
+        val page = settingsPage(2) // Bottom fade
+        assertEquals(PanelPage.SETTINGS_PAGE, page.page)
+        val list = page.press(KEY_BACK)
+        assertEquals(PanelPage.SETTINGS_LIST, list.state.page)
+        assertEquals(PanelItem.Category(2), list.state.selectedItem)
+        val bar = list.state.press(KEY_BACK)
+        assertEquals(PanelPage.BAR, bar.state.page)
+        assertEquals(PanelSurface.BAR, bar.state.surface)
+        assertEquals(PanelSelection(0, 2), bar.state.selection)
+        assertTrue(bar.effects.isEmpty())
+        val closed = bar.state.press(KEY_BACK)
+        assertFalse(closed.state.open)
+        assertEquals(listOf(PanelEffect.Close(false, false)), closed.effects)
+    }
+
+    @Test
+    fun `back keeps the choices made in Sources`() {
+        val s = rawOpen().go(KEY_R, KEY_OK, KEY_OK, KEY_BACK, KEY_BACK)
+        assertFalse(s.open)
+        assertFalse(PanelSource.APPLE in s.sourcesOn)
+    }
+
+    // --- Settings: the list and the pages ---
+
+    /** Settings open on the category list. */
+    private fun settingsList(base: PanelState = PanelState()) = rawOpen(base).go(KEY_R, KEY_R, KEY_OK)
+
+    /** Settings open on category [index]'s page, first row selected. */
+    private fun settingsPage(
+        index: Int,
+        base: PanelState = PanelState(),
+    ): PanelState {
+        var s = settingsList(base)
+        repeat(index) { s = s.go(KEY_D) }
+        return s.go(KEY_OK)
+    }
+
+    private fun categoryOf(setting: Any) = AppearanceSettings.categories.indexOfFirst { setting in it.settings }
+
+    /** Settings open on the page of [setting], with that row selected. */
+    private fun onRow(
+        setting: Any,
+        base: PanelState = PanelState(),
+    ): PanelState {
+        var s = settingsPage(categoryOf(setting), base)
+        repeat(s.categoryRows.indexOf(setting)) { s = s.go(KEY_D) }
+        assertEquals(PanelItem.Setting(setting), s.selectedItem)
+        return s
+    }
+
+    @Test
+    fun `the list has four categories and Up and Down stop at its ends`() {
+        assertEquals(listOf("Info", "Clock", "Bottom fade", "Timing"), AppearanceSettings.categories.map { it.title })
+        var s = settingsList()
+        // Up from the first category does not go to the bar: it isn't on screen
+        assertEquals(PanelItem.Category(0), s.go(KEY_U).selectedItem)
+        assertEquals(PanelPage.SETTINGS_LIST, s.go(KEY_U).page)
+        repeat(6) { s = s.go(KEY_D) }
+        assertEquals(PanelItem.Category(3), s.selectedItem)
+        s = s.go(KEY_U)
+        assertEquals(PanelItem.Category(2), s.selectedItem)
+    }
+
+    @Test
+    fun `left and right do nothing on the list`() {
+        val s = settingsList()
+        assertEquals(s, s.go(KEY_L, KEY_R))
+    }
+
+    @Test
+    fun `OK on a category opens its page on the first row`() {
+        for ((i, category) in AppearanceSettings.categories.withIndex()) {
+            val s = settingsPage(i)
+            assertEquals(PanelPage.SETTINGS_PAGE, s.page)
+            assertEquals(i, s.category)
+            assertEquals(0, s.settingsRow)
+            assertEquals(PanelItem.Setting(category.settings.first()), s.selectedItem)
+        }
+    }
+
+    @Test
+    fun `up and down on a page stop at the first and last row`() {
+        for ((i, category) in AppearanceSettings.categories.withIndex()) {
+            var s = settingsPage(i)
+            assertEquals(0, s.go(KEY_U).settingsRow)
+            assertEquals(PanelPage.SETTINGS_PAGE, s.go(KEY_U).page)
+            repeat(category.settings.size + 2) { s = s.go(KEY_D) }
+            assertEquals(category.settings.size - 1, s.settingsRow)
+            assertEquals(PanelItem.Setting(category.settings.last()), s.selectedItem)
+        }
+    }
+
+    @Test
+    fun `each category remembers its row while the panel stays open`() {
+        var s = settingsPage(0).go(KEY_D, KEY_D, KEY_D) // Info, row 3
+        s = s.go(KEY_BACK, KEY_D, KEY_OK, KEY_D) // Clock, row 1
+        assertEquals(1, s.settingsRow)
+        s = s.go(KEY_BACK, KEY_U, KEY_OK)
+        assertEquals(0, s.category)
+        assertEquals(3, s.settingsRow)
+        s = s.go(KEY_BACK, KEY_D, KEY_OK)
+        assertEquals(1, s.settingsRow)
+    }
+
+    @Test
+    fun `a fresh open forgets the remembered rows and the category`() {
+        val s = settingsPage(1).go(KEY_D, KEY_D, KEY_BACK, KEY_BACK, KEY_BACK, KEY_BACK)
+        assertFalse(s.open)
+        val again = rawOpen(s, 5).go(KEY_R, KEY_R, KEY_OK)
+        assertEquals(0, again.category)
+        assertEquals(PanelItem.Category(0), again.selectedItem)
+        assertEquals(0, settingsPage(1, s).settingsRow)
+    }
+
+    @Test
+    fun `every page has at most seven rows`() {
+        for (c in AppearanceSettings.categories) assertTrue(c.settings.size <= 7, c.id)
+    }
+
+    // --- Settings: changing values ---
+
+    @Test
+    fun `right and left step a slider one stop and save it`() {
+        var r = onRow(AppearanceSettings.TITLE_SIZE).press(KEY_R)
         assertEquals("l", r.state.stepped(AppearanceSettings.TITLE_SIZE))
         assertEquals(listOf(PanelEffect.AppearanceChanged("description_title_size", "l")), r.effects)
         r = r.state.press(KEY_L)
@@ -603,47 +654,79 @@ class PanelReducerTest {
     }
 
     @Test
-    fun `stepping stops at both ends without an effect`() {
-        var s = appearance().row(AppearanceSettings.TITLE_SIZE)
-        s = s.press(KEY_R).state // Large, the last choice
+    fun `right means more on opacity and the timing sliders`() {
+        var s = onRow(AppearanceSettings.INFO_OPACITY, PanelState(appearance = mapOf("description_opacity" to "70")))
+        assertEquals("85", s.go(KEY_R).stepped(AppearanceSettings.INFO_OPACITY))
+        assertEquals("55", s.go(KEY_L).stepped(AppearanceSettings.INFO_OPACITY))
+        s = onRow(AppearanceSettings.PHOTO_TIME)
+        assertEquals("45", s.go(KEY_R).stepped(AppearanceSettings.PHOTO_TIME))
+    }
+
+    @Test
+    fun `a slider at either end does nothing and the panel stays open`() {
+        var s = onRow(AppearanceSettings.TITLE_SIZE)
+        s = s.go(KEY_R) // Large, the last stop
         val end = s.press(KEY_R)
         assertEquals("l", end.state.stepped(AppearanceSettings.TITLE_SIZE))
         assertTrue(end.effects.isEmpty())
+        assertTrue(end.state.open)
         s = s.go(KEY_L, KEY_L, KEY_L) // m, s, off
         assertEquals("off", s.stepped(AppearanceSettings.TITLE_SIZE))
         val start = s.press(KEY_L)
         assertEquals("off", start.state.stepped(AppearanceSettings.TITLE_SIZE))
         assertTrue(start.effects.isEmpty())
+        assertTrue(start.state.open)
+        assertEquals(PanelPage.SETTINGS_PAGE, start.state.page)
     }
 
     @Test
-    fun `OK on a stepped row steps right and does not wrap`() {
-        var s = appearance().row(AppearanceSettings.FADE_HEIGHT) // medium, then high
-        s = s.press(KEY_OK).state
-        assertEquals("high", s.stepped(AppearanceSettings.FADE_HEIGHT))
-        val end = s.press(KEY_OK)
-        assertEquals("high", end.state.stepped(AppearanceSettings.FADE_HEIGHT))
-        assertTrue(end.effects.isEmpty())
+    fun `the video limit steps to No limit at its last stop`() {
+        var s = onRow(AppearanceSettings.VIDEO_LIMIT, PanelState(appearance = mapOf("playback_max_video_length" to "600")))
+        s = s.go(KEY_R)
+        assertEquals("0", s.stepped(AppearanceSettings.VIDEO_LIMIT))
+        assertTrue(s.press(KEY_R).effects.isEmpty())
+        assertEquals("600", s.go(KEY_L).stepped(AppearanceSettings.VIDEO_LIMIT))
     }
 
     @Test
-    fun `OK on a toggle flips it and saves`() {
-        var r = appearance().row(AppearanceSettings.LOOP_VIDEO).press(KEY_OK)
+    fun `OK on a slider does nothing`() {
+        val r = onRow(AppearanceSettings.TITLE_SIZE).press(KEY_OK)
+        assertEquals("m", r.state.stepped(AppearanceSettings.TITLE_SIZE))
+        assertTrue(r.effects.isEmpty())
+    }
+
+    @Test
+    fun `OK on a choice goes to the next option and wraps`() {
+        var r = onRow(AppearanceSettings.CLOCK_CORNER).press(KEY_OK) // top_right to bottom_right
+        assertEquals("bottom_right", r.state.stepped(AppearanceSettings.CLOCK_CORNER))
+        assertEquals(listOf(PanelEffect.AppearanceChanged("clock_overlay_corner", "bottom_right")), r.effects)
+        r = r.state.press(KEY_OK)
+        assertEquals("top_left", r.state.stepped(AppearanceSettings.CLOCK_CORNER))
+        r = r.state.press(KEY_OK)
+        assertEquals("top_right", r.state.stepped(AppearanceSettings.CLOCK_CORNER))
+    }
+
+    @Test
+    fun `left and right on a choice step without wrapping`() {
+        var s = onRow(AppearanceSettings.CLOCK_FORMAT)
+        val atStart = s.press(KEY_L)
+        assertEquals("HOUR_12", atStart.state.stepped(AppearanceSettings.CLOCK_FORMAT))
+        assertTrue(atStart.effects.isEmpty())
+        s = s.go(KEY_R)
+        assertEquals("HOUR_24", s.stepped(AppearanceSettings.CLOCK_FORMAT))
+        val atEnd = s.press(KEY_R)
+        assertEquals("HOUR_24", atEnd.state.stepped(AppearanceSettings.CLOCK_FORMAT))
+        assertTrue(atEnd.effects.isEmpty())
+    }
+
+    @Test
+    fun `OK on the switch flips it and saves`() {
+        var r = onRow(AppearanceSettings.LOOP_VIDEO).press(KEY_OK)
         assertTrue(r.state.toggled(AppearanceSettings.LOOP_VIDEO))
         assertEquals(listOf(PanelEffect.AppearanceChanged("loop_until_skipped", "true")), r.effects)
         r = r.state.press(KEY_OK)
         assertFalse(r.state.toggled(AppearanceSettings.LOOP_VIDEO))
         assertEquals(listOf(PanelEffect.AppearanceChanged("loop_until_skipped", "false")), r.effects)
-    }
-
-    @Test
-    fun `timing rows step through their choices to No limit`() {
-        var s = appearance().row(AppearanceSettings.VIDEO_LIMIT)
-        assertEquals("0", s.stepped(AppearanceSettings.VIDEO_LIMIT))
-        s = s.go(KEY_L)
-        assertEquals("600", s.stepped(AppearanceSettings.VIDEO_LIMIT))
-        s = appearance().row(AppearanceSettings.PHOTO_TIME).go(KEY_L, KEY_L)
-        assertEquals("15", s.stepped(AppearanceSettings.PHOTO_TIME))
     }
 
     @Test
@@ -653,51 +736,257 @@ class PanelReducerTest {
         assertEquals("m", s.stepped(AppearanceSettings.TEXT_SIZE))
     }
 
+    // --- Held keys ---
+
+    private fun PanelState.held(
+        key: Int,
+        now: Long,
+    ) = PanelReducer.reduce(this, PanelEvent.Key(key, now, repeat = true))
+
     @Test
-    fun `up and down move through every row and stop at the ends`() {
-        var s = appearance()
-        val rows = AppearanceLayout.rows.size
-        repeat(rows + 3) { s = s.go(KEY_D) }
-        assertEquals(PanelSelection(rows, 0), s.selection)
-        assertEquals(PanelItem.Setting(rows - 1), s.selectedItem)
-        repeat(rows - 1) { s = s.go(KEY_U) }
-        assertEquals(PanelSelection(1, 0), s.selection)
-        assertEquals(PanelSelection(0, appearanceButton), s.go(KEY_U).selection)
+    fun `a held Left or Right steps a slider at most every 200 ms`() {
+        var s = onRow(AppearanceSettings.PHOTO_TIME, PanelState(appearance = mapOf("slideshow_speed" to "10")))
+        s = s.press(KEY_R, now = 1_000).state // the first press steps at once
+        assertEquals("15", s.stepped(AppearanceSettings.PHOTO_TIME))
+        var r = s.held(KEY_R, 1_050)
+        assertEquals("15", r.state.stepped(AppearanceSettings.PHOTO_TIME))
+        assertTrue(r.effects.isEmpty())
+        r = r.state.held(KEY_R, 1_199)
+        assertEquals("15", r.state.stepped(AppearanceSettings.PHOTO_TIME))
+        r = r.state.held(KEY_R, 1_200)
+        assertEquals("20", r.state.stepped(AppearanceSettings.PHOTO_TIME))
+        // The 200 ms count from the step that happened, not from the ignored repeats
+        r = r.state.held(KEY_R, 1_300)
+        assertEquals("20", r.state.stepped(AppearanceSettings.PHOTO_TIME))
+        r = r.state.held(KEY_R, 1_400)
+        assertEquals("30", r.state.stepped(AppearanceSettings.PHOTO_TIME))
     }
 
     @Test
-    fun `the list scrolls so the selected row is always drawn`() {
-        var s = appearance()
-        val rows = AppearanceLayout.rows.size
-        for (i in 0 until rows) {
-            val flat = AppearanceLayout.flatIndex(s.selection.row - 1)
-            assertTrue(flat in s.appearanceTop until s.appearanceTop + AppearanceLayout.VISIBLE, "row $i at $flat, top ${s.appearanceTop}")
-            s = s.go(KEY_D)
+    fun `a held key reaching the end of a slider stops there`() {
+        var s = onRow(AppearanceSettings.TITLE_SIZE).press(KEY_R, now = 0).state
+        repeat(10) { s = s.held(KEY_R, 200L * (it + 1)).state }
+        assertEquals("l", s.stepped(AppearanceSettings.TITLE_SIZE))
+        assertTrue(s.open)
+    }
+
+    @Test
+    fun `a new press after a repeat is not throttled`() {
+        var s = onRow(AppearanceSettings.PHOTO_TIME, PanelState(appearance = mapOf("slideshow_speed" to "10")))
+        s = s.press(KEY_R, now = 1_000).state
+        s = s.press(KEY_R, now = 1_050).state // a separate press, not a repeat
+        assertEquals("20", s.stepped(AppearanceSettings.PHOTO_TIME))
+    }
+
+    @Test
+    fun `a held Up or Down moves at most every 120 ms`() {
+        var s = settingsPage(0).press(KEY_D, now = 1_000).state
+        assertEquals(1, s.settingsRow)
+        s = s.held(KEY_D, 1_100).state
+        assertEquals(1, s.settingsRow)
+        s = s.held(KEY_D, 1_120).state
+        assertEquals(2, s.settingsRow)
+        s = s.held(KEY_D, 1_200).state
+        assertEquals(2, s.settingsRow)
+        s = s.held(KEY_D, 1_240).state
+        assertEquals(3, s.settingsRow)
+    }
+
+    @Test
+    fun `a held Up or Down is throttled on the list and the Sources sheet too`() {
+        var s = settingsList().press(KEY_D, now = 1_000).state
+        s = s.held(KEY_D, 1_050).state
+        assertEquals(1, s.category)
+        s = s.held(KEY_D, 1_120).state
+        assertEquals(2, s.category)
+
+        var src = rawOpen().go(KEY_R, KEY_OK).press(KEY_D, now = 2_000).state
+        assertEquals(2, src.selection.row)
+        src = src.held(KEY_D, 2_050).state
+        assertEquals(2, src.selection.row)
+        src = src.held(KEY_D, 2_120).state
+        assertEquals(3, src.selection.row)
+    }
+
+    @Test
+    fun `repeats of OK and Back do nothing`() {
+        val toggle = onRow(AppearanceSettings.LOOP_VIDEO)
+        assertFalse(toggle.held(KEY_OK, 5_000).state.toggled(AppearanceSettings.LOOP_VIDEO))
+        assertTrue(toggle.held(KEY_OK, 5_000).effects.isEmpty())
+        val choice = onRow(AppearanceSettings.CLOCK_CORNER)
+        assertEquals("top_right", choice.held(KEY_OK, 5_000).state.stepped(AppearanceSettings.CLOCK_CORNER))
+        val back = choice.held(KEY_BACK, 5_000)
+        assertEquals(PanelPage.SETTINGS_PAGE, back.state.page)
+        assertTrue(back.effects.isEmpty())
+        assertTrue(rawOpen().held(KEY_BACK, 5_000).state.open)
+    }
+
+    @Test
+    fun `repeats of Left and Right on a choice or a switch are ignored`() {
+        val choice = onRow(AppearanceSettings.CLOCK_FORMAT)
+        val r = choice.held(KEY_R, 9_000)
+        assertEquals("HOUR_12", r.state.stepped(AppearanceSettings.CLOCK_FORMAT))
+        assertTrue(r.effects.isEmpty())
+        val toggle = onRow(AppearanceSettings.LOOP_VIDEO)
+        assertFalse(toggle.held(KEY_R, 9_000).state.toggled(AppearanceSettings.LOOP_VIDEO))
+    }
+
+    @Test
+    fun `a held Left or Right walks the bar's buttons no faster than a held Up or Down`() {
+        var s = rawOpen().press(KEY_R, now = 0).state
+        s = s.held(KEY_R, 60).state
+        assertEquals(1, s.selection.col)
+        s = s.held(KEY_R, 120).state
+        assertEquals(2, s.selection.col)
+    }
+
+    // --- Idle limits and resuming ---
+
+    @Test
+    fun `the bar closes after 10 seconds, not before`() {
+        val s = rawOpen(now = 1_000)
+        assertEquals(10_000L, s.idleLimitMs)
+        assertTrue(s.tick(10_999).open)
+        val r = PanelReducer.reduce(s, PanelEvent.Tick(11_000))
+        assertFalse(r.state.open)
+        assertEquals(listOf(PanelEffect.Close(false, false)), r.effects)
+    }
+
+    @Test
+    fun `Sources and Settings close after 60 seconds, not before`() {
+        val sources = rawOpen(now = 0).go(KEY_R, KEY_OK)
+        assertEquals(60_000L, sources.idleLimitMs)
+        for (s in listOf(sources, settingsList(), settingsPage(1))) {
+            assertEquals(60_000L, s.idleLimitMs)
+            assertTrue(s.tick(59_999).open)
+            assertFalse(s.tick(60_000).open)
         }
-        // And back up again
-        repeat(rows) {
-            s = s.go(KEY_U)
-            val flat = AppearanceLayout.flatIndex(maxOf(s.selection.row, 1) - 1)
-            assertTrue(flat in s.appearanceTop until s.appearanceTop + AppearanceLayout.VISIBLE)
-        }
-        assertEquals(0, s.appearanceTop)
     }
 
     @Test
-    fun `scrolling keeps a group's heading with its first row`() {
-        // Entries: heading Info, 7 rows, heading Clock, ...: the Clock heading is entry 8, Clock's first row is entry 9
-        var s = appearance()
-        repeat(7) { s = s.go(KEY_D) } // first Clock row
-        assertEquals(9, AppearanceLayout.flatIndex(s.selection.row - 1))
-        assertTrue(s.appearanceTop <= 8 || s.appearanceTop + AppearanceLayout.VISIBLE > 9)
-        val up = s.go(KEY_U)
-        assertTrue(up.appearanceTop <= AppearanceLayout.flatIndex(up.selection.row - 1))
+    fun `input resets the idle limit, even a key the panel ignores`() {
+        var s = settingsPage(0)
+        s = s.press(KEY_D, 50_000).state
+        assertTrue(s.tick(109_999).open)
+        assertFalse(s.tick(110_000).open)
+        s = s.press(KEYCODE_VOLUME_UP, now = 100_000).state
+        assertTrue(s.tick(159_999).open)
     }
 
     @Test
-    fun `headings come from the groups`() {
-        val headings = AppearanceLayout.entries.filterIsInstance<AppearanceLayout.Entry.Heading>().map { it.text }
-        assertEquals(listOf("Info", "Clock", "Bottom fade", "Timing"), headings)
-        assertEquals(AppearanceSettings.groups.sumOf { it.second.size }, AppearanceLayout.rows.size)
+    fun `going back to the bar brings the short limit back`() {
+        val s = settingsList().press(KEY_BACK, now = 30_000).state
+        assertEquals(PanelPage.BAR, s.page)
+        assertTrue(s.tick(39_999).open)
+        assertFalse(s.tick(40_000).open)
+    }
+
+    @Test
+    fun `an idle close keeps the choices made in Sources`() {
+        val s = rawOpen(now = 0).go(KEY_R, KEY_OK).press(KEY_OK, 100).state
+        val r = PanelReducer.reduce(s, PanelEvent.Tick(60_100))
+        assertFalse(r.state.open)
+        assertFalse(PanelSource.APPLE in r.state.sourcesOn)
+        assertEquals(listOf(PanelEffect.Close(changedSources = true, changedScenes = false)), r.effects)
+    }
+
+    @Test
+    fun `opening within a minute of an idle close returns to the same page, category and row`() {
+        var s = settingsPage(1).go(KEY_D, KEY_D) // Clock, row 2
+        s = s.press(KEY_R, now = 0).state
+        val closed = s.tick(60_000)
+        assertFalse(closed.open)
+        val again = rawOpen(closed, now = 60_000 + 59_999)
+        assertEquals(PanelPage.SETTINGS_PAGE, again.page)
+        assertEquals(1, again.category)
+        assertEquals(2, again.settingsRow)
+        assertEquals(PanelItem.Setting(AppearanceSettings.CLOCK_FORMAT), again.selectedItem)
+        assertEquals(PanelSurface.SIDE, again.surface)
+        // and it is a live session: the idle clock runs from the opening
+        assertTrue(again.tick(60_000 + 59_999 + 59_999).open)
+        // going back goes through the list to the bar as usual
+        assertEquals(PanelItem.Category(1), again.go(KEY_BACK).selectedItem)
+    }
+
+    @Test
+    fun `opening within a minute restores the category list and the Sources sheet`() {
+        val list = settingsList().go(KEY_D)
+        val listAgain = rawOpen(list.tick(60_000), now = 70_000)
+        assertEquals(PanelPage.SETTINGS_LIST, listAgain.page)
+        assertEquals(PanelItem.Category(1), listAgain.selectedItem)
+
+        val sources = rawOpen().go(KEY_R, KEY_OK, KEY_D, KEY_R)
+        val sourcesAgain = rawOpen(sources.tick(60_000), now = 61_000)
+        assertEquals(PanelPage.SOURCES, sourcesAgain.page)
+        assertEquals(sources.selection, sourcesAgain.selection)
+    }
+
+    @Test
+    fun `opening a minute or more after an idle close lands on Pause`() {
+        val closed = settingsPage(1).go(KEY_D).tick(60_000)
+        val late = rawOpen(closed, now = 120_001)
+        assertEquals(PanelPage.BAR, late.page)
+        assertEquals(PanelLayout.opening, late.selection)
+        assertEquals(PanelItem.Button(PanelButton.PAUSE), late.selectedItem)
+        assertEquals(0, late.category)
+        assertEquals(0, late.settingsRow)
+    }
+
+    @Test
+    fun `opening after a close by Back lands on Pause`() {
+        val closed = settingsPage(1).go(KEY_D, KEY_BACK, KEY_BACK, KEY_BACK, KEY_BACK)
+        assertFalse(closed.open)
+        assertEquals(null, closed.resume)
+        val again = rawOpen(closed, now = 5)
+        assertEquals(PanelPage.BAR, again.page)
+        assertEquals(PanelLayout.opening, again.selection)
+    }
+
+    @Test
+    fun `an idle close on the bar is not resumed`() {
+        val closed = rawOpen(now = 0).go(KEY_R).tick(10_000)
+        assertFalse(closed.open)
+        val again = rawOpen(closed, now = 11_000)
+        assertEquals(PanelLayout.opening, again.selection)
+    }
+
+    @Test
+    fun `a snapshot is used once`() {
+        val closed = settingsPage(1).tick(60_000)
+        val first = rawOpen(closed, now = 61_000)
+        assertEquals(PanelPage.SETTINGS_PAGE, first.page)
+        val second = rawOpen(first.go(KEY_BACK, KEY_BACK, KEY_BACK, KEY_BACK), now = 62_000)
+        assertEquals(PanelPage.BAR, second.page)
+    }
+
+    // --- The surface and the preview ---
+
+    @Test
+    fun `the surface is the side panel only inside Settings`() {
+        assertEquals(PanelSurface.BAR, rawOpen().surface)
+        assertEquals(PanelSurface.BAR, rawOpen().go(KEY_R, KEY_OK).surface)
+        assertEquals(PanelSurface.SIDE, settingsList().surface)
+        assertEquals(PanelSurface.SIDE, settingsPage(0).surface)
+    }
+
+    @Test
+    fun `the preview is None closed, Hidden on the bar and Sources, Live in Settings`() {
+        assertEquals(Preview.None, previewOf(PanelState()))
+        assertEquals(Preview.Hidden, previewOf(rawOpen()))
+        assertEquals(Preview.Hidden, previewOf(rawOpen().go(KEY_R, KEY_OK)))
+        assertEquals(Preview.Live(Preview.SIDE_PANEL_DP, samples = false), previewOf(settingsList()))
+    }
+
+    @Test
+    fun `sample text shows only on the Info page`() {
+        assertEquals(Preview.Live(Preview.SIDE_PANEL_DP, samples = true), previewOf(settingsPage(0)))
+        for (i in 1..3) assertEquals(Preview.Live(Preview.SIDE_PANEL_DP, samples = false), previewOf(settingsPage(i)), "category $i")
+        // Back to the list: the samples go
+        assertEquals(Preview.Live(Preview.SIDE_PANEL_DP, samples = false), previewOf(settingsPage(0).go(KEY_BACK)))
+    }
+
+    @Test
+    fun `the preview goes back to None when the panel closes`() {
+        assertEquals(Preview.None, previewOf(settingsPage(0).tick(60_000)))
     }
 }

@@ -6,13 +6,14 @@ sealed interface PanelEvent {
         val now: Long,
     ) : PanelEvent
 
-    /** A button press (not release) while open. [keyCode] is an Android key code. */
+    /** A button press (not release) while open. [keyCode] is an Android key code; [repeat] is an auto-repeat of a held key. */
     data class Key(
         val keyCode: Int,
         val now: Long,
+        val repeat: Boolean = false,
     ) : PanelEvent
 
-    /** Time passing; closes the panel after the idle limit. */
+    /** Time passing; closes the panel after the idle limit ([PanelState.idleLimitMs]). */
     data class Tick(
         val now: Long,
     ) : PanelEvent
@@ -36,7 +37,7 @@ sealed interface PanelEvent {
         val paused: Boolean,
     ) : PanelEvent
 
-    /** The stored Appearance values, read when the panel opens (by setting key). */
+    /** The stored Settings values, read when the panel opens (by setting key). */
     data class AppearanceLoaded(
         val values: Map<String, String>,
     ) : PanelEvent
@@ -67,7 +68,7 @@ sealed interface PanelEffect {
         val scenes: Set<PanelScene>,
     ) : PanelEffect
 
-    /** An Appearance setting changed to [value] (a toggle is "true" or "false"); the store saves it before listeners run. */
+    /** A Settings value changed to [value] (a toggle is "true" or "false"); the store saves it before listeners run. */
     data class AppearanceChanged(
         val key: String,
         val value: String,

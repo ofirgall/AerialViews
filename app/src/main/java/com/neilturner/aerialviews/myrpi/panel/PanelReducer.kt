@@ -35,35 +35,59 @@ object PanelReducer {
         return next.copy(selection = sel.copy(col = col))
     }
 
+    /** A fresh open lands on Pause; an open soon after a time-out puts the user back where they were. */
     private fun open(
         state: PanelState,
         now: Long,
-    ): PanelResult =
-        if (state.open) {
-            PanelResult(state)
-        } else {
-            PanelResult(
-                state.copy(
-                    open = true,
-                    selection = PanelLayout.opening,
-                    page = PanelPage.TOP,
-                    appearanceTop = 0,
-                    message = null,
-                    lastInputAt = now,
-                    sourcesAtOpen = state.sourcesOn,
-                    scenesAtOpen = state.scenesOn,
-                ),
+    ): PanelResult {
+        if (state.open) return PanelResult(state)
+        val base =
+            state.copy(
+                open = true,
+                message = null,
+                lastInputAt = now,
+                lastStepAt = null,
+                lastMoveAt = null,
+                resume = null,
+                sourcesAtOpen = state.sourcesOn,
+                scenesAtOpen = state.scenesOn,
             )
-        }
+        val back = state.resume
+        val opened =
+            if (back != null && now - back.at <= PanelState.RESUME_MS) {
+                base.copy(
+                    page = back.page,
+                    selection = back.selection,
+                    category = back.category,
+                    rowMemory = mapOf(back.category to back.row),
+                )
+            } else {
+                base.copy(page = PanelPage.BAR, selection = PanelLayout.opening, category = 0, rowMemory = emptyMap())
+            }
+        return PanelResult(opened)
+    }
 
     private fun tick(
         state: PanelState,
         now: Long,
-    ): PanelResult = if (state.open && now - state.lastInputAt >= PanelState.IDLE_LIMIT_MS) close(state) else PanelResult(state)
+    ): PanelResult = if (state.open && now - state.lastInputAt >= state.idleLimitMs) close(state, idleAt = now) else PanelResult(state)
 
-    private fun close(state: PanelState): PanelResult =
-        PanelResult(
-            state.copy(open = false, message = null),
+    /**
+     * [idleAt] is set when the panel is left alone: from Sources or Settings that keeps a [PanelResume]
+     * for a minute. Any other close (Back, Google's screensaver) forgets where the user was.
+     */
+    private fun close(
+        state: PanelState,
+        idleAt: Long? = null,
+    ): PanelResult {
+        val resume =
+            if (idleAt != null && state.page != PanelPage.BAR) {
+                PanelResume(state.page, state.selection, state.category, state.settingsRow, idleAt)
+            } else {
+                null
+            }
+        return PanelResult(
+            state.copy(open = false, message = null, resume = resume),
             listOf(
                 PanelEffect.Close(
                     changedSources = state.sourcesOn != state.sourcesAtOpen,
@@ -71,6 +95,7 @@ object PanelReducer {
                 ),
             ),
         )
+    }
 
     private fun key(
         state: PanelState,
@@ -79,34 +104,76 @@ object PanelReducer {
         // Any key counts as input, even one the panel ignores
         val s = state.copy(lastInputAt = event.now)
         return when (event.keyCode) {
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> back(s)
+            // A held Back or OK must not act again and again
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> if (event.repeat) PanelResult(s) else back(s)
 
-            KeyEvent.KEYCODE_DPAD_UP -> PanelResult(moveRow(s, -1))
+            KeyEvent.KEYCODE_DPAD_UP -> PanelResult(vertical(s, -1, event))
 
-            KeyEvent.KEYCODE_DPAD_DOWN -> PanelResult(moveRow(s, 1))
+            KeyEvent.KEYCODE_DPAD_DOWN -> PanelResult(vertical(s, 1, event))
 
-            KeyEvent.KEYCODE_DPAD_LEFT -> moveCol(s, -1)
+            KeyEvent.KEYCODE_DPAD_LEFT -> horizontal(s, -1, event)
 
-            KeyEvent.KEYCODE_DPAD_RIGHT -> moveCol(s, 1)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> horizontal(s, 1, event)
 
             KeyEvent.KEYCODE_DPAD_CENTER,
             KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_NUMPAD_ENTER,
-            -> activate(s)
+            -> if (event.repeat) PanelResult(s) else activate(s)
 
             else -> PanelResult(s)
         }
     }
 
-    /** Back on a page goes to the top line with that page's button selected; on the top line it closes. */
-    private fun back(s: PanelState): PanelResult {
-        if (s.page == PanelPage.TOP || s.selection.row == PanelLayout.ROW_BUTTONS) return close(s)
-        return PanelResult(
-            s.copy(page = PanelPage.TOP, selection = PanelSelection(PanelLayout.ROW_BUTTONS, buttonCol(s.page)), message = null),
-        )
+    /** Back goes up one level at a time: page, list, bar, closed. The bar then has the button that led down selected. */
+    private fun back(s: PanelState): PanelResult =
+        when (s.page) {
+            PanelPage.BAR -> close(s)
+            PanelPage.SETTINGS_PAGE -> PanelResult(s.copy(page = PanelPage.SETTINGS_LIST, message = null))
+            PanelPage.SETTINGS_LIST -> PanelResult(toBar(s, PanelButton.SETTINGS))
+            PanelPage.SOURCES -> PanelResult(toBar(s, PanelButton.SOURCES))
+        }
+
+    private fun toBar(
+        s: PanelState,
+        selected: PanelButton,
+    ) = s.copy(page = PanelPage.BAR, selection = PanelSelection(PanelLayout.ROW_BUTTONS, PanelLayout.colOf(selected)), message = null)
+
+    /** Whether a held key may act again: a first press always does, a repeat only after [minMs] since [last]. */
+    private fun due(
+        event: PanelEvent.Key,
+        last: Long?,
+        minMs: Long,
+    ): Boolean = !event.repeat || last == null || event.now - last >= minMs
+
+    /** Up and Down. In Settings they stop at the first and last row: the bar isn't on screen to go to. */
+    private fun vertical(
+        s: PanelState,
+        delta: Int,
+        event: PanelEvent.Key,
+    ): PanelState {
+        if (!due(event, s.lastMoveAt, PanelState.MOVE_REPEAT_MS)) return s
+        val moved =
+            when (s.page) {
+                PanelPage.SETTINGS_LIST -> {
+                    s.copy(category = (s.category + delta).coerceIn(0, AppearanceSettings.categories.size - 1), message = null)
+                }
+
+                PanelPage.SETTINGS_PAGE -> {
+                    val row = (s.settingsRow + delta).coerceIn(0, s.categoryRows.size - 1)
+                    s.copy(rowMemory = s.rowMemory + (s.category to row), message = null)
+                }
+
+                else -> {
+                    moveRow(s, delta)
+                }
+            }
+        return if (samePlace(s, moved)) moved else moved.copy(lastMoveAt = event.now)
     }
 
-    private fun buttonCol(page: PanelPage): Int = PanelLayout.buttons.indexOf(PanelLayout.buttonOf(page))
+    private fun samePlace(
+        a: PanelState,
+        b: PanelState,
+    ) = a.selection == b.selection && a.category == b.category && a.settingsRow == b.settingsRow
 
     private fun moveRow(
         s: PanelState,
@@ -116,15 +183,14 @@ object PanelReducer {
         if (row == s.selection.row) return s.copy(message = null)
         val col =
             when {
-                // Into the page: its first item. Back out of it: the button that opened it
+                // Into the sheet: its first item. Back up to the bar: the Sources button that opened it
                 s.selection.row == PanelLayout.ROW_BUTTONS -> 0
 
-                row == PanelLayout.ROW_BUTTONS -> buttonCol(s.page)
+                row == PanelLayout.ROW_BUTTONS -> PanelLayout.colOf(PanelButton.SOURCES)
 
                 else -> relativeCol(s, row)
             }
-        val top = if (s.page == PanelPage.APPEARANCE && row > 0) AppearanceLayout.scrollTop(s.appearanceTop, row - 1) else s.appearanceTop
-        return s.copy(selection = PanelSelection(row, col), appearanceTop = top, message = null)
+        return s.copy(selection = PanelSelection(row, col), message = null)
     }
 
     /** Keep the same relative place: the middle stays the middle, the ends stay the ends. */
@@ -138,14 +204,45 @@ object PanelReducer {
         return col.coerceIn(0, to - 1)
     }
 
-    private fun moveCol(
+    /** Left and Right: a slider steps, a choice or switch moves one way, anywhere else the selection moves along its row. */
+    private fun horizontal(
         s: PanelState,
         delta: Int,
+        event: PanelEvent.Key,
     ): PanelResult {
-        if (s.page == PanelPage.APPEARANCE && s.selection.row > 0) return change(s, delta)
-        val size = s.rowSize(s.selection.row)
-        val col = (s.selection.col + delta).coerceIn(0, size - 1)
-        return PanelResult(s.copy(selection = s.selection.copy(col = col), message = null))
+        when (s.page) {
+            PanelPage.SETTINGS_LIST -> {
+                return PanelResult(s)
+            }
+
+            PanelPage.SETTINGS_PAGE -> {
+                return when (val setting = s.categoryRows[s.settingsRow]) {
+                    is AppearanceSettings.Stepped -> {
+                        val slider = setting.control == AppearanceSettings.Control.SLIDER
+                        if (!slider && event.repeat) return PanelResult(s)
+                        if (!due(event, s.lastStepAt, PanelState.STEP_REPEAT_MS)) return PanelResult(s)
+                        val value = setting.step(s.stepped(setting), delta)
+                        if (value == s.stepped(setting)) PanelResult(s.copy(message = null)) else save(s, setting.key, value, event.now)
+                    }
+
+                    is AppearanceSettings.Toggle -> {
+                        if (event.repeat) PanelResult(s) else setToggle(s, setting, delta > 0, event.now)
+                    }
+
+                    else -> {
+                        PanelResult(s)
+                    }
+                }
+            }
+
+            else -> {
+                if (!due(event, s.lastMoveAt, PanelState.MOVE_REPEAT_MS)) return PanelResult(s)
+                val size = s.rowSize(s.selection.row)
+                val col = (s.selection.col + delta).coerceIn(0, size - 1)
+                val moved = s.copy(selection = s.selection.copy(col = col), message = null)
+                return PanelResult(if (col == s.selection.col) moved else moved.copy(lastMoveAt = event.now))
+            }
+        }
     }
 
     private fun activate(s: PanelState): PanelResult =
@@ -153,7 +250,8 @@ object PanelReducer {
             is PanelItem.Button -> button(s, item.button)
             is PanelItem.Source -> toggleSource(s, item.source)
             is PanelItem.Scene -> toggleScene(s, item.scene)
-            is PanelItem.Setting -> activateSetting(s, item.index)
+            is PanelItem.Category -> PanelResult(s.copy(page = PanelPage.SETTINGS_PAGE, message = null))
+            is PanelItem.Setting -> activateSetting(s, item.setting)
         }
 
     private fun button(
@@ -166,11 +264,16 @@ object PanelReducer {
                 PanelResult(s.copy(paused = paused, message = null), listOf(PanelEffect.TogglePause(paused)))
             }
 
-            PanelButton.SOURCE_SETTINGS, PanelButton.APPEARANCE -> {
-                PanelResult(s.copy(page = PanelLayout.pageOf(button), selection = PanelSelection(1, 0), appearanceTop = 0, message = null))
+            PanelButton.SOURCES -> {
+                PanelResult(s.copy(page = PanelPage.SOURCES, selection = PanelSelection(PanelLayout.ROW_VIDEOS, 0), message = null))
             }
 
-            PanelButton.OPEN_DEFAULT -> {
+            // The bar's selection stays on Settings, so Back from the list finds it there
+            PanelButton.SETTINGS -> {
+                PanelResult(s.copy(page = PanelPage.SETTINGS_LIST, message = null))
+            }
+
+            PanelButton.GOOGLE_SCREENSAVER -> {
                 if (s.defaultSaverAvailable) {
                     val closed = close(s)
                     closed.copy(effects = closed.effects + PanelEffect.OpenDefaultScreensaver)
@@ -180,29 +283,22 @@ object PanelReducer {
             }
         }
 
-    /** OK on a stepped row steps right (no wrapping); on a toggle it flips. */
+    /** OK moves a choice to its next option, wrapping, and flips a switch. On a slider it does nothing: Left and Right are its keys. */
     private fun activateSetting(
         s: PanelState,
-        index: Int,
+        setting: Any,
     ): PanelResult =
-        when (val setting = AppearanceLayout.rows[index]) {
-            is AppearanceSettings.Toggle -> setToggle(s, setting, !s.toggled(setting))
-            else -> change(s, 1)
-        }
-
-    /** Left and right on the selected setting: a stepped value moves one choice, a toggle is set off or on. */
-    private fun change(
-        s: PanelState,
-        delta: Int,
-    ): PanelResult =
-        when (val setting = AppearanceLayout.rows[s.selection.row - 1]) {
-            is AppearanceSettings.Stepped -> {
-                val value = setting.step(s.stepped(setting), delta)
-                if (value == s.stepped(setting)) PanelResult(s.copy(message = null)) else save(s, setting.key, value)
+        when (setting) {
+            is AppearanceSettings.Toggle -> {
+                setToggle(s, setting, !s.toggled(setting), s.lastInputAt)
             }
 
-            is AppearanceSettings.Toggle -> {
-                setToggle(s, setting, delta > 0)
+            is AppearanceSettings.Stepped -> {
+                if (setting.control == AppearanceSettings.Control.CHOICE) {
+                    save(s, setting.key, setting.cycle(s.stepped(setting)), s.lastInputAt)
+                } else {
+                    PanelResult(s.copy(message = null))
+                }
             }
 
             else -> {
@@ -214,14 +310,16 @@ object PanelReducer {
         s: PanelState,
         setting: AppearanceSettings.Toggle,
         on: Boolean,
-    ): PanelResult = if (on == s.toggled(setting)) PanelResult(s.copy(message = null)) else save(s, setting.key, on.toString())
+        now: Long,
+    ): PanelResult = if (on == s.toggled(setting)) PanelResult(s.copy(message = null)) else save(s, setting.key, on.toString(), now)
 
     private fun save(
         s: PanelState,
         key: String,
         value: String,
+        now: Long,
     ) = PanelResult(
-        s.copy(appearance = s.appearance + (key to value), message = null),
+        s.copy(appearance = s.appearance + (key to value), lastStepAt = now, message = null),
         listOf(PanelEffect.AppearanceChanged(key, value)),
     )
 
