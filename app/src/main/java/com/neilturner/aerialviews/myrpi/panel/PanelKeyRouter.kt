@@ -5,12 +5,12 @@ import android.view.KeyEvent
 /**
  * Decides who gets each button: the panel or the screensaver's own handling.
  *
- * - Closed: Up opens the panel and is consumed, with its repeats and release. Everything else passes.
+ * - Closed: Back opens the panel and is consumed, with its repeats and release. Everything else passes.
  * - Open: every press and release goes to the panel and is consumed. Back closes only the panel.
  * - A key pressed while open keeps being consumed (repeats, release) after the panel closes, so a
- *   Back that closes the panel can't end the screensaver with its release.
+ *   Back that closes the panel can't act again with its release.
  *
- * [enabled] stays false until something draws the panel, so Up isn't swallowed for nothing.
+ * [enabled] stays false until something draws the panel, so Back isn't swallowed for nothing.
  */
 class PanelKeyRouter(
     private val store: PanelStore,
@@ -19,7 +19,7 @@ class PanelKeyRouter(
     // Keys whose press the panel took, and whose release (or repeat) must not reach anyone else
     private val held = mutableSetOf<Int>()
 
-    // The Up that opened the panel; its auto-repeats must not move the selection
+    // The Back that opened the panel; its auto-repeats must not move the selection
     private var openingKey: Int? = null
 
     /** Returns true when the event is consumed; false when it should go on to the normal handling. */
@@ -55,7 +55,7 @@ class PanelKeyRouter(
             return true
         }
         if (keyCode in held) return true // repeat of a key the panel took before it closed
-        if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
             held.add(keyCode)
             openingKey = keyCode
             store.dispatch(PanelEvent.Open(store.clock()))

@@ -20,9 +20,9 @@ import kotlinx.coroutines.launch
 /**
  * Puts the panel's own Compose layer above the screensaver's views.
  *
- * Nothing but one idle coroutine exists until the first Up: the [ComposeView] is created when the
+ * Nothing but one idle coroutine exists until the first Back: the [ComposeView] is created when the
  * store first reports `open`. After the sheet's exit animation it is set to GONE (not removed), so
- * it costs no measure/layout/draw pass while the screensaver plays, and the next Up shows it at
+ * it costs no measure/layout/draw pass while the screensaver plays, and the next Back shows it at
  * once without building a new composition.
  *
  * While open, [PanelStore.tick] is called once a second so an idle panel closes itself; the timer

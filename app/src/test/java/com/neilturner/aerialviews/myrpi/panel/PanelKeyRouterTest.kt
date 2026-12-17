@@ -25,13 +25,13 @@ class PanelKeyRouterTest {
     private fun up(key: Int) = router.onKey(false, key)
 
     private fun open() {
-        down(KEYCODE_DPAD_UP)
-        up(KEYCODE_DPAD_UP)
+        down(KEYCODE_BACK)
+        up(KEYCODE_BACK)
     }
 
     @Test
     fun `closed keys pass through unchanged`() {
-        for (key in listOf(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_BACK)) {
+        for (key in listOf(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER)) {
             assertFalse(down(key), "down $key")
             assertFalse(up(key), "up $key")
         }
@@ -39,33 +39,41 @@ class PanelKeyRouterTest {
     }
 
     @Test
-    fun `disabled router passes everything including up`() {
+    fun `disabled router passes everything including back`() {
         router.enabled = false
-        assertFalse(down(KEYCODE_DPAD_UP))
-        assertFalse(up(KEYCODE_DPAD_UP))
+        assertFalse(down(KEYCODE_BACK))
+        assertFalse(up(KEYCODE_BACK))
         assertFalse(store.isOpen)
     }
 
     @Test
-    fun `up opens the panel and is consumed with its release`() {
-        assertTrue(down(KEYCODE_DPAD_UP))
+    fun `back opens the panel and is consumed with its release`() {
+        assertTrue(down(KEYCODE_BACK))
         assertTrue(store.isOpen)
-        assertTrue(up(KEYCODE_DPAD_UP))
+        assertTrue(up(KEYCODE_BACK))
         assertTrue(store.isOpen)
         // nothing moved
         assertEquals(PanelLayout.opening, store.state.value.selection)
     }
 
     @Test
-    fun `holding up that opened the panel doesn't move the selection`() {
-        down(KEYCODE_DPAD_UP)
-        assertTrue(down(KEYCODE_DPAD_UP, 1))
-        assertTrue(down(KEYCODE_DPAD_UP, 2))
-        up(KEYCODE_DPAD_UP)
+    fun `holding back that opened the panel keeps it open`() {
+        down(KEYCODE_BACK)
+        assertTrue(down(KEYCODE_BACK, 1))
+        assertTrue(down(KEYCODE_BACK, 2))
+        up(KEYCODE_BACK)
+        assertTrue(store.isOpen)
         assertEquals(PanelLayout.opening, store.state.value.selection)
-        // a new press does move
-        down(KEYCODE_DPAD_UP)
-        assertEquals(0, store.state.value.selection.row)
+        // a new press closes it
+        down(KEYCODE_BACK)
+        assertFalse(store.isOpen)
+    }
+
+    @Test
+    fun `up never opens the panel`() {
+        assertFalse(down(KEYCODE_DPAD_UP))
+        assertFalse(up(KEYCODE_DPAD_UP))
+        assertFalse(store.isOpen)
     }
 
     @Test
@@ -82,15 +90,15 @@ class PanelKeyRouterTest {
     }
 
     @Test
-    fun `back closes only the panel, its release is swallowed, the next back passes`() {
+    fun `back closes only the panel, its release is swallowed, the next back opens it again`() {
         open()
         assertTrue(down(KEYCODE_BACK))
         assertFalse(store.isOpen)
         assertTrue(up(KEYCODE_BACK))
         assertEquals(listOf(PanelEffect.Close(false, false)), effects)
-        // next Back is a normal key again
-        assertFalse(down(KEYCODE_BACK))
-        assertFalse(up(KEYCODE_BACK))
+        assertTrue(down(KEYCODE_BACK))
+        assertTrue(store.isOpen)
+        assertTrue(up(KEYCODE_BACK))
     }
 
     @Test
@@ -99,7 +107,7 @@ class PanelKeyRouterTest {
         down(KEYCODE_BACK)
         assertTrue(down(KEYCODE_BACK, 1))
         assertTrue(up(KEYCODE_BACK))
-        assertFalse(down(KEYCODE_BACK))
+        assertFalse(store.isOpen)
     }
 
     @Test
@@ -143,12 +151,12 @@ class PanelKeyRouterTest {
     }
 
     @Test
-    fun `the up press after closing opens it again`() {
+    fun `the back press after closing opens it again`() {
         open()
         down(KEYCODE_BACK)
         up(KEYCODE_BACK)
-        assertTrue(down(KEYCODE_DPAD_UP))
+        assertTrue(down(KEYCODE_BACK))
         assertTrue(store.isOpen)
-        assertTrue(up(KEYCODE_DPAD_UP))
+        assertTrue(up(KEYCODE_BACK))
     }
 }

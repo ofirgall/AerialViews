@@ -2,6 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Only apps signed with our key (the TV launcher) may bind to the embed service -->
+    <permission
+        android:name="com.neilturner.aerialviews.permission.EMBED"
+        android:protectionLevel="signature" />
+
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -82,6 +87,15 @@
         android:usesCleartextTraffic="true"
         tools:ignore="DataExtractionRules,MediaCapabilities"
         >
+
+        <service
+            android:name=".myrpi.embed.EmbedService"
+            android:exported="true"
+            android:permission="com.neilturner.aerialviews.permission.EMBED">
+            <intent-filter>
+                <action android:name="com.neilturner.aerialviews.EMBED" />
+            </intent-filter>
+        </service>
 
         <!-- Default launch point -->
         <activity
