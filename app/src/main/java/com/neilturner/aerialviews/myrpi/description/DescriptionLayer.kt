@@ -69,7 +69,7 @@ class DescriptionLayer(
                         startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                         endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
                     }
-            setContent { Content() }
+            setContent { DescriptionContent() }
         }
 
     init {
@@ -94,7 +94,7 @@ class DescriptionLayer(
     }
 
     @Composable
-    private fun Content() {
+    private fun DescriptionContent() {
         val visible = on && !panelIsOpen
         val alpha = remember { Animatable(0f) }
         var shown by remember { mutableStateOf(DescriptionText.EMPTY) }
