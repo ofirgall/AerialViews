@@ -1,0 +1,369 @@
+package com.neilturner.aerialviews.myrpi.panel
+
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.neilturner.aerialviews.R
+import kotlinx.coroutines.flow.StateFlow
+
+private val PanelFont =
+    FontFamily(
+        Font(R.font.googlesans_regular, FontWeight.Normal),
+        Font(R.font.googlesans_medium, FontWeight.Medium),
+        Font(R.font.googlesans_semibold, FontWeight.SemiBold),
+    )
+
+private val OnFill = Color.White.copy(alpha = 0.20f)
+private val OffFill = Color.White.copy(alpha = 0.07f)
+private const val OFF_CONTENT_ALPHA = 0.45f
+private const val SELECTED_SCALE = 1.06f
+private const val SELECT_MS = 120
+private const val ENTER_MS = 250
+private const val EXIT_MS = 200
+
+/**
+ * The panel as the ComposeView draws it: collects the state once and shows the sheet while
+ * `state.open`. [onClosed] is called when the exit animation has finished, so the host can hide
+ * the view completely.
+ */
+@Composable
+fun PanelOverlay(
+    state: StateFlow<PanelState>,
+    nowPlaying: StateFlow<String>,
+    onClosed: () -> Unit,
+) {
+    val visible = remember { MutableTransitionState(false) }
+    val open by state.collectOpen()
+    visible.targetState = open
+    LaunchedEffect(visible) {
+        snapshotFlow { visible.isIdle && !visible.currentState }.collect { if (it) onClosed() }
+    }
+    AnimatedVisibility(
+        visibleState = visible,
+        enter = slideInVertically(tween(ENTER_MS)) { it / 3 } + fadeIn(tween(ENTER_MS)),
+        exit = slideOutVertically(tween(EXIT_MS)) { it / 3 } + fadeOut(tween(EXIT_MS)),
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            PanelSheet(state, nowPlaying)
+        }
+    }
+}
+
+@Composable
+private fun StateFlow<PanelState>.collectOpen(): State<Boolean> {
+    val full = collectAsState()
+    return remember { derivedStateOf { full.value.open } }
+}
+
+@Composable
+private fun PanelSheet(
+    stateFlow: StateFlow<PanelState>,
+    nowPlayingFlow: StateFlow<String>,
+) {
+    val state by stateFlow.collectAsState()
+    val nowPlaying by nowPlayingFlow.collectAsState()
+    PanelSheetContent(state, nowPlaying)
+}
+
+@Composable
+internal fun PanelSheetContent(
+    state: PanelState,
+    nowPlaying: String,
+) {
+    val sel = state.selection
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(0.55f)
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
+            .padding(start = 48.dp, end = 48.dp, top = 40.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.Bottom,
+    ) {
+        // Top line: what's playing, and the buttons
+        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = nowPlaying,
+                modifier = Modifier.weight(1f).padding(end = 24.dp),
+                style = panelText(18, FontWeight.SemiBold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for ((i, button) in PanelLayout.buttons.withIndex()) {
+                    val (icon, label, on) =
+                        when (button) {
+                            PanelButton.DESCRIPTION -> {
+                                Triple(
+                                    R.drawable.ic_panel_description,
+                                    if (state.descriptionOn) "Description on" else "Description off",
+                                    state.descriptionOn,
+                                )
+                            }
+
+                            PanelButton.PAUSE -> {
+                                if (state.paused) {
+                                    Triple(R.drawable.ic_panel_play, "Paused", true)
+                                } else {
+                                    Triple(R.drawable.ic_panel_pause, "Pause", true)
+                                }
+                            }
+
+                            PanelButton.NEXT -> {
+                                Triple(R.drawable.ic_panel_next, "Next", true)
+                            }
+                        }
+                    PanelButtonView(icon, label, on, sel.row == PanelLayout.ROW_BUTTONS && sel.col == i)
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            for ((i, source) in PanelLayout.sources.withIndex()) {
+                SourceCard(
+                    source = source,
+                    on = source in state.sourcesOn,
+                    info = state.info(source),
+                    selected = sel.row == PanelLayout.ROW_SOURCES && sel.col == i,
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for ((i, scene) in PanelLayout.scenes.withIndex()) {
+                SceneChip(
+                    scene = scene,
+                    on = scene in state.scenesOn,
+                    selected = sel.row == PanelLayout.ROW_SCENES && sel.col == i,
+                )
+            }
+        }
+
+        // A fixed-height line, so a message appearing doesn't move the rows
+        Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
+            state.message?.let { Text(it, style = panelText(14, FontWeight.Medium, 0.8f)) }
+        }
+    }
+}
+
+@Composable
+private fun PanelButtonView(
+    @DrawableRes icon: Int,
+    label: String,
+    on: Boolean,
+    selected: Boolean,
+) {
+    Selectable(
+        selected = selected,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.height(40.dp),
+        fill = if (on) OnFill else OffFill,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp).fillMaxHeight().alpha(if (on) 1f else OFF_CONTENT_ALPHA),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PanelIcon(icon, 20)
+            Text(label, style = panelText(15, FontWeight.Medium))
+        }
+    }
+}
+
+@Composable
+private fun SourceCard(
+    source: PanelSource,
+    on: Boolean,
+    info: SourceInfo,
+    selected: Boolean,
+) {
+    val (icon, name, unit) =
+        when (source) {
+            PanelSource.APPLE -> Triple(R.drawable.ic_panel_film, "Apple", "videos")
+            PanelSource.AMAZON -> Triple(R.drawable.ic_panel_globe, "Amazon", "videos")
+            PanelSource.COMMUNITY -> Triple(R.drawable.ic_panel_people, "Community", "videos")
+            PanelSource.PI_PHOTOS -> Triple(R.drawable.ic_panel_photo, "My photos", "photos")
+        }
+    val count =
+        when {
+            !info.available -> PanelState.MSG_NOT_AVAILABLE
+            info.count == null -> ""
+            else -> "${info.count} $unit"
+        }
+    val bright = on && info.available
+    Selectable(
+        selected = selected,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.width(200.dp).height(84.dp),
+        fill = if (bright) OnFill else OffFill,
+    ) {
+        Box(Modifier.fillMaxSize().padding(14.dp)) {
+            Column(Modifier.alpha(if (bright) 1f else OFF_CONTENT_ALPHA), verticalArrangement = Arrangement.SpaceBetween) {
+                PanelIcon(icon, 28)
+                Column {
+                    Text(name, style = panelText(17, FontWeight.SemiBold), maxLines = 1)
+                    Text(count, style = panelText(13, FontWeight.Normal, 0.75f), maxLines = 1)
+                }
+            }
+            if (on) {
+                PanelIcon(R.drawable.ic_panel_check, 22, Modifier.align(Alignment.TopEnd))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SceneChip(
+    scene: PanelScene,
+    on: Boolean,
+    selected: Boolean,
+) {
+    val (icon, name) =
+        when (scene) {
+            PanelScene.NATURE -> R.drawable.ic_panel_nature to "Nature"
+            PanelScene.SEA -> R.drawable.ic_panel_sea to "Sea"
+            PanelScene.BEACH -> R.drawable.ic_panel_beach to "Beach"
+            PanelScene.CITY -> R.drawable.ic_panel_city to "City"
+            PanelScene.SPACE -> R.drawable.ic_panel_space to "Space"
+            PanelScene.AERIAL -> R.drawable.ic_panel_aerial to "Aerial"
+            PanelScene.ABSTRACT -> R.drawable.ic_panel_abstract to "Abstract"
+        }
+    Selectable(
+        selected = selected,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.height(40.dp),
+        fill = if (on) OnFill else OffFill,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp).fillMaxHeight().alpha(if (on) 1f else OFF_CONTENT_ALPHA),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            PanelIcon(icon, 20)
+            Text(name, style = panelText(15, FontWeight.Medium), maxLines = 1)
+            if (on) PanelIcon(R.drawable.ic_panel_check, 16)
+        }
+    }
+}
+
+/** Fill, white outline and scale for the selected item. The scale is read at draw time only. */
+@Composable
+private fun Selectable(
+    selected: Boolean,
+    shape: RoundedCornerShape,
+    modifier: Modifier,
+    fill: Color,
+    content: @Composable () -> Unit,
+) {
+    val scale by animateFloatAsState(if (selected) SELECTED_SCALE else 1f, tween(SELECT_MS), label = "scale")
+    val outline by animateFloatAsState(if (selected) 1f else 0f, tween(SELECT_MS), label = "outline")
+    Box(
+        modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }.background(fill, shape)
+            .border(2.dp, Color.White.copy(alpha = outline), shape),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun PanelIcon(
+    @DrawableRes id: Int,
+    size: Int,
+    modifier: Modifier = Modifier,
+) {
+    Image(
+        painter = painterResource(id),
+        contentDescription = null,
+        modifier = modifier.size(size.dp),
+        contentScale = ContentScale.Fit,
+        colorFilter = ColorFilter.tint(Color.White),
+    )
+}
+
+private fun panelText(
+    sizeSp: Int,
+    weight: FontWeight,
+    alpha: Float = 1f,
+) = TextStyle(
+    fontFamily = PanelFont,
+    fontWeight = weight,
+    fontSize = sizeSp.sp,
+    color = Color.White.copy(alpha = alpha),
+)
+
+@Preview(widthDp = 960, heightDp = 540, backgroundColor = 0xFF3A5F7A, showBackground = true)
+@Composable
+private fun PanelPreview() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        PanelSheetContent(
+            state =
+                PanelState(
+                    open = true,
+                    selection = PanelSelection(PanelLayout.ROW_SOURCES, 1),
+                    sourcesOn = setOf(PanelSource.APPLE, PanelSource.PI_PHOTOS),
+                    sourceInfo =
+                        mapOf(
+                            PanelSource.APPLE to SourceInfo(139),
+                            PanelSource.AMAZON to SourceInfo(null, available = false),
+                            PanelSource.PI_PHOTOS to SourceInfo(50),
+                        ),
+                    message = PanelState.MSG_ONE_SOURCE,
+                ),
+            nowPlaying = "Liwa Oasis, United Arab Emirates",
+        )
+    }
+}

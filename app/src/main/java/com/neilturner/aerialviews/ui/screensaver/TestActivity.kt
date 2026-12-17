@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import com.neilturner.aerialviews.R
@@ -13,6 +14,7 @@ import com.neilturner.aerialviews.models.prefs.GeneralPrefs
 import com.neilturner.aerialviews.myrpi.mix.KotprefMixStore
 import com.neilturner.aerialviews.myrpi.mix.MixPrefs
 import com.neilturner.aerialviews.myrpi.panel.PanelKeyRouter
+import com.neilturner.aerialviews.myrpi.panel.PanelLayer
 import com.neilturner.aerialviews.myrpi.panel.PanelStore
 import com.neilturner.aerialviews.ui.helpers.DeviceHelper
 import com.neilturner.aerialviews.ui.helpers.InputHelper
@@ -34,6 +36,7 @@ class TestActivity : AppCompatActivity() {
     private lateinit var screenController: ScreenController
     private val panelStore = PanelStore(MixPrefs(KotprefMixStore).initialState())
     private val panelKeys = PanelKeyRouter(panelStore)
+    private val panelLayer = PanelLayer(panelStore, panelKeys)
     private var startedAt = 0L
     private var relaunchedToWake = false
 
@@ -128,6 +131,7 @@ class TestActivity : AppCompatActivity() {
             }
         setContentView(screenController.view)
         screenController.attachPanelStore(panelStore)
+        (screenController.view as? ViewGroup)?.let { panelLayer.install(this, it) }
 
         InputHelper.setupGestureListener(
             context = this,

@@ -1,0 +1,120 @@
+package com.neilturner.aerialviews.myrpi.panel
+
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+/**
+ * Puts the panel's own Compose layer above the screensaver's views.
+ *
+ * Nothing but one idle coroutine exists until the first Up: the [ComposeView] is created when the
+ * store first reports `open`. After the sheet's exit animation it is set to GONE (not removed), so
+ * it costs no measure/layout/draw pass while the screensaver plays, and the next Up shows it at
+ * once without building a new composition.
+ *
+ * While open, [PanelStore.tick] is called once a second so an idle panel closes itself; the timer
+ * stops when the panel closes or the lifecycle stops.
+ */
+class PanelLayer(
+    private val store: PanelStore,
+    private val keys: PanelKeyRouter,
+) {
+    private val nowPlaying = MutableStateFlow("")
+    private var composeView: ComposeView? = null
+    private var root: ViewGroup? = null
+    private var job: Job? = null
+
+    /** The title shown at the left of the top line. Safe to call from any thread. */
+    fun setNowPlaying(title: String) {
+        nowPlaying.value = title
+    }
+
+    val nowPlayingTitle: StateFlow<String> get() = nowPlaying
+
+    /**
+     * Starts watching the store; [root] is the screensaver's root FrameLayout. Safe to call again
+     * (a dream window can attach twice): the previous watcher and view are dropped first.
+     */
+    fun install(
+        owner: LifecycleOwner,
+        root: ViewGroup,
+    ) {
+        uninstall()
+        this.root = root
+        keys.enabled = true
+        job =
+            owner.lifecycleScope.launch {
+                owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    store.state
+                        .map { it.open }
+                        .distinctUntilChanged()
+                        .collectLatest { open ->
+                            if (open) {
+                                show()
+                                while (true) {
+                                    delay(TICK_MS)
+                                    store.tick()
+                                }
+                            }
+                        }
+                }
+            }
+    }
+
+    fun uninstall() {
+        job?.cancel()
+        job = null
+        composeView?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        composeView = null
+        root = null
+    }
+
+    private fun show() {
+        val view = composeView ?: createView() ?: return
+        view.visibility = View.VISIBLE
+    }
+
+    private fun createView(): ComposeView? {
+        val parent = root ?: return null
+        val view =
+            ComposeView(parent.context).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+                // Selection comes from PanelState; the layer must never take or hold focus
+                isFocusable = false
+                isFocusableInTouchMode = false
+                descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                layoutParams =
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                setContent {
+                    PanelOverlay(
+                        state = store.state,
+                        nowPlaying = nowPlaying,
+                        onClosed = { visibility = View.GONE },
+                    )
+                }
+            }
+        parent.addView(view)
+        composeView = view
+        return view
+    }
+
+    private companion object {
+        const val TICK_MS = 1_000L
+    }
+}
