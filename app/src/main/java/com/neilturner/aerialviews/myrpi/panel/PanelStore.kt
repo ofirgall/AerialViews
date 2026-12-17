@@ -16,12 +16,23 @@ class PanelStore(
 
     var effectListener: ((PanelEffect) -> Unit)? = null
 
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<(PanelEffect) -> Unit>()
+
+    /** More than one listener may need the effects (the drawing, the mix). Returns a function that removes it. */
+    fun addEffectListener(listener: (PanelEffect) -> Unit): () -> Unit {
+        listeners.add(listener)
+        return { listeners.remove(listener) }
+    }
+
     val isOpen: Boolean get() = flow.value.open
 
     fun dispatch(event: PanelEvent) {
         val result = PanelReducer.reduce(flow.value, event)
         flow.value = result.state
-        result.effects.forEach { effectListener?.invoke(it) }
+        result.effects.forEach { effect ->
+            effectListener?.invoke(effect)
+            listeners.forEach { it(effect) }
+        }
     }
 
     /** For a timer in the UI to call now and then; closes the panel after the idle limit. */

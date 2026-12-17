@@ -1,0 +1,79 @@
+package com.neilturner.aerialviews.myrpi.mix
+
+import com.neilturner.aerialviews.myrpi.panel.PanelScene
+import com.neilturner.aerialviews.myrpi.panel.PanelSource
+import com.neilturner.aerialviews.myrpi.panel.SourceInfo
+import com.neilturner.aerialviews.myrpi.photos.PiPhoto
+import com.neilturner.aerialviews.myrpi.photos.PiPhotoScenes
+
+/** One video of a collection: its scene value (`SceneType` name) and time of day (`TimeOfDay` name). */
+data class CatalogVideo(
+    val scene: String,
+    val timeOfDay: String,
+)
+
+/**
+ * What every source has, before the scene choices, kept in memory so the panel can count while it is
+ * open. [piPhotos] is null until the Pi's feed has been read.
+ */
+data class MixCatalog(
+    val videos: Map<VideoSource, List<CatalogVideo>> = emptyMap(),
+    val piPhotos: List<PiPhoto>? = null,
+    /** null = not known yet. */
+    val piReachable: Boolean? = null,
+)
+
+object MixCounts {
+    const val NOTHING_MATCHES = "Nothing matches these scenes"
+
+    /** Videos of [source] that the provider would keep for [scenes] and its time-of-day setting. */
+    fun videoCount(
+        catalog: MixCatalog,
+        source: VideoSource,
+        scenes: Set<PanelScene>,
+        timeOfDay: Set<String>,
+    ): Int {
+        val wanted = MixScenes.valuesFor(source, scenes)
+        return catalog.videos[source].orEmpty().count { it.scene.uppercase() in wanted && it.timeOfDay.uppercase() in timeOfDay }
+    }
+
+    /**
+     * Count and availability per source for the chosen [scenes]. [timeOfDay] is each collection's
+     * own time-of-day setting. A count is null while it is not known (collection not loaded, feed not read).
+     */
+    fun sourceInfo(
+        catalog: MixCatalog,
+        scenes: Set<PanelScene>,
+        timeOfDay: Map<VideoSource, Set<String>>,
+    ): Map<PanelSource, SourceInfo> {
+        val info = mutableMapOf<PanelSource, SourceInfo>()
+        for (source in listOf(PanelSource.APPLE, PanelSource.AMAZON, PanelSource.COMMUNITY)) {
+            val parts = VideoSource.of(source)
+            val known = parts.filter { it in catalog.videos }
+            val count =
+                if (known.isEmpty()) {
+                    null
+                } else {
+                    known.sumOf { videoCount(catalog, it, scenes, timeOfDay[it].orEmpty()) }
+                }
+            info[source] = SourceInfo(count = count)
+        }
+        val pi = catalog.piPhotos
+        info[PanelSource.PI_PHOTOS] =
+            SourceInfo(
+                count = pi?.let { PiPhotoScenes.filter(it, scenes.map(MixScenes::name).toSet()).size },
+                available = catalog.piReachable != false,
+            )
+        return info
+    }
+
+    /** True only when every chosen, usable source is known to have nothing; unknown counts never say "nothing". */
+    fun nothingMatches(
+        sourcesOn: Set<PanelSource>,
+        info: Map<PanelSource, SourceInfo>,
+    ): Boolean {
+        val usable = sourcesOn.filter { info[it]?.available != false }
+        if (usable.isEmpty()) return true
+        return usable.all { info[it]?.count == 0 }
+    }
+}

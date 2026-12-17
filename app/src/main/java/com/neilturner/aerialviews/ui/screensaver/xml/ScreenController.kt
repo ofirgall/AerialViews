@@ -39,6 +39,9 @@ import com.neilturner.aerialviews.models.music.MusicPlaylist
 import com.neilturner.aerialviews.models.prefs.GeneralPrefs
 import com.neilturner.aerialviews.models.prefs.SonosPrefs
 import com.neilturner.aerialviews.models.videos.AerialMedia
+import com.neilturner.aerialviews.myrpi.mix.MixController
+import com.neilturner.aerialviews.myrpi.mix.MixHost
+import com.neilturner.aerialviews.myrpi.panel.PanelStore
 import com.neilturner.aerialviews.services.KtorServer
 import com.neilturner.aerialviews.services.MediaService
 import com.neilturner.aerialviews.services.MusicPlayer
@@ -862,6 +865,7 @@ class ScreenController(
     fun stop() {
         if (isStopped) return
         isStopped = true
+        mix?.stop()
 
         if (GeneralPrefs.playlistCache) {
             // ExoPlayer must be accessed on the main thread
@@ -892,6 +896,28 @@ class ScreenController(
         metadataJobs.values.forEach { it.cancel() }
         metadataJobs.clear()
         mainScope.cancel()
+    }
+
+    // myrpi: lets the panel's source and scene choices change the playlist while it plays
+    private var mix: MixController? = null
+
+    private val mixHost =
+        object : MixHost {
+            override fun currentMedia(): AerialMedia? = currentMedia
+
+            override fun replacePlaylist(
+                playlist: MediaPlaylist,
+                skipCurrent: Boolean,
+            ) {
+                if (isStopped) return
+                this@ScreenController.playlist = playlist
+                if (skipCurrent) skipItem()
+            }
+        }
+
+    fun attachPanelStore(store: PanelStore) {
+        mix?.stop()
+        mix = MixController(context, store, mixHost).also { it.start() }
     }
 
     fun skipItem(previous: Boolean = false) {

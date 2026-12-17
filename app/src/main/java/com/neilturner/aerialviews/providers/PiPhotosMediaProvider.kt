@@ -36,7 +36,7 @@ class PiPhotosMediaProvider(
 
     override suspend fun fetch(): ProviderFetchResult {
         val result = loader.load(prefs.url)
-        PiPhotosStatus.update(result.reachable, result.photos.size)
+        PiPhotosStatus.update(result.reachable, result.photos.size, result.photos)
         val photos = PiPhotoScenes.filter(result.photos, prefs.scene)
         Timber.i("Pi photos: ${result.photos.size} in feed, ${photos.size} in the chosen scenes")
         val media =
