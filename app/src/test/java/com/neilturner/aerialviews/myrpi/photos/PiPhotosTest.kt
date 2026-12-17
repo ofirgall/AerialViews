@@ -166,12 +166,22 @@ internal class PiPhotoSourcesTest {
     }
 
     @Test
-    fun `the feed's sources are found and sorted by name`() {
+    fun `the feed's sources are found and sorted by their card name`() {
         val ids = PiPhotoSources.idsIn(fixturePhotos())
-        assertEquals(listOf("bing", "chromecast", "earth_view", "nasa", "commons"), ids)
-        // Sorted by the name shown (Wikimedia Commons comes last), not the id
-        val photos = listOf("nasa", "earth_view", "zebra", "commons").map { PiPhoto(source = it) }
-        assertEquals(listOf("earth_view", "nasa", "commons", "zebra"), PiPhotoSources.idsIn(photos))
+        assertEquals(listOf("bing", "chromecast", "commons", "earth_view", "nasa"), ids)
+        // Sorted by the name on the card, not the id: "hubble_site" shows as "Hubble site", after "Earth View"
+        val photos = listOf("nasa", "hubble_site", "earth_view", "commons").map { PiPhoto(source = it) }
+        assertEquals(listOf("commons", "earth_view", "hubble_site", "nasa"), PiPhotoSources.idsIn(photos))
+    }
+
+    @Test
+    fun `cards use short names, the source line the full ones`() {
+        assertEquals("Chromecast", PiPhotoSources.cardName("chromecast"))
+        assertEquals("Commons", PiPhotoSources.cardName("commons"))
+        assertEquals("Earth View", PiPhotoSources.cardName("earth_view"))
+        assertEquals("NASA", PiPhotoSources.cardName("nasa"))
+        assertEquals("Flickr", PiPhotoSources.cardName("flickr"))
+        assertEquals("Google Earth View", PiPhotoSources.displayName("earth_view"))
     }
 
     @Test

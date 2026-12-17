@@ -14,8 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -25,9 +25,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +50,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.neilturner.aerialviews.R
@@ -73,6 +71,7 @@ private const val SELECTED_SCALE = 1.06f
 private const val SELECT_MS = 120
 private const val ENTER_MS = 250
 private const val EXIT_MS = 200
+private val CARD_WIDTH = 200.dp
 
 /**
  * The panel as the ComposeView draws it: collects the state once and shows the sheet while
@@ -130,10 +129,12 @@ internal fun PanelSheetContent(
             .fillMaxHeight(0.74f)
             .background(
                 // Dark enough behind the top line already, so text stays readable over bright photos
+                // The sheet is tall, so the top line sits near its top: the gradient darkens early
                 Brush.verticalGradient(
                     0f to Color.Transparent,
-                    0.2f to Color.Black.copy(alpha = 0.55f),
-                    0.45f to Color.Black.copy(alpha = 0.75f),
+                    0.06f to Color.Black.copy(alpha = 0.45f),
+                    0.14f to Color.Black.copy(alpha = 0.65f),
+                    0.4f to Color.Black.copy(alpha = 0.8f),
                     1f to Color.Black.copy(alpha = 0.88f),
                 ),
             ).padding(start = 48.dp, end = 48.dp, top = 40.dp, bottom = 24.dp),
@@ -237,31 +238,27 @@ private fun PanelButtonView(
     }
 }
 
-/** A row of source cards. A long photo row scrolls so the selected card is always on screen. */
+/** A row of source cards. Cards are 200 dp wide, narrower when more than fit, so all are on screen. */
 @Composable
 private fun CardRow(
     state: PanelState,
     cards: List<PanelSource>,
     row: Int,
 ) {
-    val listState = rememberLazyListState()
     val selectedCol = if (state.selection.row == row) state.selection.col else -1
-    LaunchedEffect(selectedCol) {
-        if (selectedCol >= 0) listState.animateScrollToItem(selectedCol)
-    }
-    LazyRow(
-        state = listState,
-        // Room for the selected card's scale and outline
-        contentPadding = PaddingValues(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        itemsIndexed(cards) { i, source ->
-            SourceCard(
-                source = source,
-                on = source in state.sourcesOn,
-                info = state.info(source),
-                selected = i == selectedCol,
-            )
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        val gap = 16.dp
+        val width = minOf(CARD_WIDTH, (maxWidth - gap * (cards.size - 1)) / cards.size)
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            cards.forEachIndexed { i, source ->
+                SourceCard(
+                    source = source,
+                    on = source in state.sourcesOn,
+                    info = state.info(source),
+                    selected = i == selectedCol,
+                    width = width,
+                )
+            }
         }
     }
 }
@@ -298,7 +295,7 @@ private fun cardLook(source: PanelSource): CardLook =
                     "chromecast" -> R.drawable.ic_panel_globe
                     else -> R.drawable.ic_panel_photo
                 }
-            CardLook(icon, PiPhotoSources.displayName(source.id), "photos")
+            CardLook(icon, PiPhotoSources.cardName(source.id), "photos")
         }
 
         is PanelSource.Video -> {
@@ -312,6 +309,7 @@ private fun SourceCard(
     on: Boolean,
     info: SourceInfo,
     selected: Boolean,
+    width: Dp = CARD_WIDTH,
 ) {
     val (icon, name, unit) = cardLook(source)
     val count =
@@ -324,7 +322,7 @@ private fun SourceCard(
     Selectable(
         selected = selected,
         shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.width(200.dp).height(84.dp),
+        modifier = Modifier.width(width).height(84.dp),
         fill = if (bright) OnFill else OffFill,
     ) {
         Box(Modifier.fillMaxSize().padding(14.dp)) {
@@ -336,7 +334,7 @@ private fun SourceCard(
             ) {
                 PanelIcon(icon, 30)
                 Column {
-                    // "Google Chromecast" and "Wikimedia Commons" need a smaller size to fit
+                    // A long name on a narrow card gets a smaller size
                     Text(
                         name,
                         style = panelText(if (name.length > 14) 14 else 17, FontWeight.SemiBold),

@@ -16,6 +16,16 @@ object PiPhotoSources {
             "nasa" to "NASA",
         )
 
+    /** Shorter names for the panel's cards, so five fit on one row. The source line keeps the full names. */
+    private val cardNames =
+        mapOf(
+            "chromecast" to "Chromecast",
+            "commons" to "Commons",
+            "earth_view" to "Earth View",
+        )
+
+    fun cardName(source: String): String = cardNames[source.trim().lowercase()] ?: displayName(source)
+
     /** Lowercase, trimmed; a photo with no source is "other". */
     fun idOf(source: String): String = source.trim().lowercase().ifEmpty { OTHER }
 
@@ -28,12 +38,12 @@ object PiPhotoSources {
         return id.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 
-    /** The ids in the feed, sorted by display name. */
+    /** The ids in the feed, sorted by their card name. */
     fun idsIn(photos: List<PiPhoto>): List<String> =
         photos
             .map(::idOf)
             .distinct()
-            .sortedWith(compareBy<String> { displayName(it).lowercase() }.thenBy { it })
+            .sortedWith(compareBy<String> { cardName(it).lowercase() }.thenBy { it })
 
     fun isOn(
         photo: PiPhoto,
