@@ -16,7 +16,7 @@ enum class AheadPhase {
     SWITCHING,
 }
 
-enum class AheadTimer { RETRY, TIMEOUT, DIP }
+enum class AheadTimer { RETRY, TIMEOUT, DIP, KEEP }
 
 /** Times for [AheadMachine]. */
 data class AheadConfig(
@@ -29,9 +29,18 @@ data class AheadConfig(
     val retryMaxMs: Long = 8_000,
     /** When the screen can't start the dip yet (a fade-in is running), it is asked again after this. */
     val dipRetryMs: Long = 100,
+    /**
+     * How long the item just left stays in the hidden player, paused where it was left, so the
+     * opposite key swaps straight back. After that the hidden player loads the next item.
+     */
+    val keepMs: Long = KEEP_MS,
+    /** After an item is put on screen without the machine (the first one), how long before the next starts loading. */
+    val firstLoadMs: Long = FIRST_LOAD_MS,
 ) {
     companion object {
         const val LEAD_MS = 10_000L
+        const val KEEP_MS = 8_000L
+        const val FIRST_LOAD_MS = 3_000L
     }
 }
 
@@ -61,8 +70,18 @@ interface AheadEffects<T : Any> {
      */
     fun startDip(item: T): Boolean
 
-    /** The screen is black: puts [item] on screen, already moving, and fades in. */
-    fun commit(item: T)
+    /**
+     * The screen is black: puts [item] on screen, already moving, and fades in. [left] is the item
+     * that was on screen; it stays in the hidden player (see [discardKept]) until told otherwise.
+     * [item] may be the one that was kept, still paused where it was left.
+     */
+    fun commit(
+        item: T,
+        left: T?,
+    )
+
+    /** Lets go of the item held since the last switch (a photo's bitmap, a video's decoder); it won't be swapped back. */
+    fun discardKept(item: T)
 
     fun schedule(
         timer: AheadTimer,
@@ -85,6 +104,11 @@ interface AheadEffects<T : Any> {
  * ```
  *
  * - The current item keeps playing in every phase but SWITCHING. The dip starts only in READY.
+ * - After a switch the item just left is kept in the hidden player for [AheadConfig.keepMs]. The key
+ *   that goes back to it swaps instantly (READY at once). When the window ends, or the next item is
+ *   needed sooner, it is let go and the NEXT item is loaded into the hidden player, so Right is
+ *   instant from then on. The other way later than the window is prepared as before.
+ * - A press during the dip is queued (at most one per direction) and runs after it.
  * - A switch is asked for by the item ending by itself ([finished], automatic) or by a press
  *   ([skip], explicit). An automatic one waits while paused; an explicit one doesn't.
  * - A failed or too slow item is dropped and another is picked, after a growing wait. The playlist
@@ -115,14 +139,41 @@ class AheadMachine<T : Any>(
     private var steps = 0
     private var paused = false
 
+    /** The item on screen, as far as the machine knows (it is told about the ones it didn't switch to). */
+    private var current: T? = null
+
+    /** The item just left, held in the hidden player; null once the window is over or it was let go. */
+    private var kept: T? = null
+
+    /** The key that goes back to [kept]. */
+    private var keptDirection = Direction.PREVIOUS
+
+    /** Presses made during the dip, in order, at most one per direction. */
+    private val queue = ArrayDeque<Direction>()
+
     /** The current item is in its last seconds: its next item is wanted, even if nobody asked for the switch yet. */
     private var wanted = false
 
     val isPrepared: Boolean get() = phase == AheadPhase.READY
 
+    /** The item held from the last switch, or null. */
+    val keptItem: T? get() = kept
+
+    /**
+     * [item] was put on screen without the machine (the first item, or one loaded the old way).
+     * The next item starts loading after [AheadConfig.firstLoadMs].
+     */
+    fun shown(item: T) {
+        current = item
+        dropKept()
+        effects.schedule(AheadTimer.KEEP, config.firstLoadMs)
+    }
+
     /** The current item has [AheadConfig.leadMs] left. */
     fun nearEnd() {
         if (phase == AheadPhase.SWITCHING) return
+        // The window ends by itself and loads the next item then
+        if (kept != null) return
         wanted = true
         if (phase == AheadPhase.IDLE) startPreparing(Direction.NEXT)
     }
@@ -137,9 +188,15 @@ class AheadMachine<T : Any>(
         kind: Request,
         wantedDirection: Direction,
     ) {
-        if (phase == AheadPhase.SWITCHING) return
+        if (phase == AheadPhase.SWITCHING) {
+            // A press during the dip is kept for after it; an item ending meanwhile is not
+            if (kind == Request.EXPLICIT && wantedDirection !in queue) queue.addLast(wantedDirection)
+            return
+        }
         // A press stays in charge of the direction; an item ending meanwhile only agrees with it.
         if (kind == Request.AUTO && request == Request.EXPLICIT) return
+        if (kind == Request.EXPLICIT && takeKept(wantedDirection)) return
+        dropKept()
         request = if (kind == Request.EXPLICIT) Request.EXPLICIT else request ?: Request.AUTO
         wanted = true
 
@@ -149,6 +206,38 @@ class AheadMachine<T : Any>(
         }
         if (phase == AheadPhase.IDLE) startPreparing(wantedDirection)
         maybeStartDip()
+    }
+
+    /** The press goes back to the item just left, which is still in the hidden player: no preparing. */
+    private fun takeKept(wantedDirection: Direction): Boolean {
+        val held = kept ?: return false
+        if (phase != AheadPhase.IDLE || wantedDirection != keptDirection) return false
+        val picked = effects.pick(wantedDirection) ?: return false
+        if (picked != held) {
+            // Not the item that was kept (the playlist changed): the normal way picks it again
+            effects.unpick(wantedDirection)
+            return false
+        }
+        effects.cancel(AheadTimer.KEEP)
+        kept = null
+        direction = wantedDirection
+        item = held
+        steps = 1
+        ticket++
+        failures = 0
+        request = Request.EXPLICIT
+        wanted = true
+        phase = AheadPhase.READY
+        effects.log("Going back to the item just left, which is still held")
+        maybeStartDip()
+        return true
+    }
+
+    private fun dropKept() {
+        effects.cancel(AheadTimer.KEEP)
+        val held = kept ?: return
+        kept = null
+        effects.discardKept(held)
     }
 
     fun onPrepared(ticket: Int) {
@@ -168,8 +257,20 @@ class AheadMachine<T : Any>(
     fun onDipFinished() {
         if (phase != AheadPhase.SWITCHING) return
         val ready = item ?: return
+        val left = current
+        val travelled = direction
         reset()
-        effects.commit(ready)
+        current = ready
+        effects.commit(ready, left)
+        if (left != null) {
+            kept = left
+            keptDirection = if (travelled == Direction.NEXT) Direction.PREVIOUS else Direction.NEXT
+            effects.schedule(AheadTimer.KEEP, config.keepMs)
+        } else {
+            effects.schedule(AheadTimer.KEEP, config.firstLoadMs)
+        }
+        // A press made during the dip runs now, one at a time
+        queue.removeFirstOrNull()?.let { requestSwitch(Request.EXPLICIT, it) }
     }
 
     fun onPausedChanged(paused: Boolean) {
@@ -191,6 +292,8 @@ class AheadMachine<T : Any>(
     /** Drops what is prepared, e.g. for a blackout or when an item is loaded the old way. */
     fun cancel() {
         drop(undo = true)
+        dropKept()
+        queue.clear()
         request = null
         wanted = false
     }
@@ -198,8 +301,18 @@ class AheadMachine<T : Any>(
     /** The screen is closing. */
     fun release() {
         drop(undo = false)
+        effects.cancel(AheadTimer.KEEP)
+        kept = null
+        current = null
+        queue.clear()
         request = null
         wanted = false
+    }
+
+    /** The player that held the item just left is gone (e.g. replaced after an error). */
+    fun keptLost() {
+        effects.cancel(AheadTimer.KEEP)
+        kept = null
     }
 
     fun onTimer(timer: AheadTimer) {
@@ -214,6 +327,12 @@ class AheadMachine<T : Any>(
 
             AheadTimer.RETRY -> {
                 if (phase == AheadPhase.PREPARING && item == null) pickAndPrepare()
+            }
+
+            AheadTimer.KEEP -> {
+                // The window is over: let the item just left go and load the next one
+                dropKept()
+                if (phase == AheadPhase.IDLE) startPreparing(Direction.NEXT)
             }
         }
     }

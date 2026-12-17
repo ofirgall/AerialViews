@@ -220,6 +220,8 @@ class ScreenController(
             }
 
             override fun commit(media: AerialMedia) = loadItem(media, prepared = true)
+
+            override fun releaseIdlePhoto() = imageViewBinding.imagePlayer.stop()
         }
     private val ahead = AheadPlayback(context, aheadHost)
     private val overlayViewBinding: OverlayViewBinding
@@ -608,7 +610,10 @@ class ScreenController(
         prepared: Boolean = false,
     ) {
         // myrpi: loading the old way drops whatever was prepared ahead
-        if (!prepared) ahead.cancel()
+        if (!prepared) {
+            ahead.cancel()
+            ahead.shown(media)
+        }
         // Reset pause state when loading new item
         isPaused = false
         pauseStartTime = 0
@@ -790,7 +795,7 @@ class ScreenController(
     private fun fadeOutCurrentItem(prepared: Boolean = false) {
         // myrpi: the dip starts when the next item is ready, not now. A press or an ending while a
         // fade-in runs is kept, and waits for the fade to end; only the dip itself drops them.
-        if (!prepared && firstShown && !dipOut && aheadTakesOver()) return
+        if (!prepared && firstShown && aheadTakesOver()) return
         if (!canSkip) return
         canSkip = false
         dipOut = true
@@ -823,7 +828,8 @@ class ScreenController(
                 // Let setVideo() replace the source without forcing a Realtek codec teardown.
 
                 imageViewBinding.root.visibility = View.INVISIBLE
-                imageViewBinding.imagePlayer.stop()
+                // myrpi: a photo that was loaded ahead keeps its bitmap, for a quick way back (see AheadMachine)
+                if (prepared) imageViewBinding.imagePlayer.hold() else imageViewBinding.imagePlayer.stop()
 
                 // Reset pause state when transitioning between items
                 dipOut = false
@@ -857,13 +863,13 @@ class ScreenController(
 
     /**
      * myrpi: hands a change of item to [ahead], which loads the next item first. False means the
-     * old way applies: in blackout, with no playlist, or when an item loops until skipped.
+     * old way applies: in blackout, or with no playlist. (A looping video never ends, so the
+     * ending that comes is a photo's, or a press.)
      */
     private fun aheadTakesOver(): Boolean {
         if (blackOutMode || isStopped) return false
         if (!this::playlist.isInitialized || playlist.size == 0) return false
         val explicit = explicitSkip
-        if (!explicit && loopUntilSkipped) return false
         val previous = previousItem
         explicitSkip = false
         previousItem = false
@@ -1069,10 +1075,18 @@ class ScreenController(
     }
 
     fun skipItem(previous: Boolean = false) {
-        // myrpi: a press during the dip is dropped, and must not leave its direction behind
-        if (dipOut || !firstShown) return
+        if (!firstShown) return
         explicitSkip = true
         previousItem = previous
+        if (dipOut) {
+            // myrpi: a press during the dip waits in ahead's queue and runs after it. Without
+            // ahead it is dropped, and must not leave its direction behind.
+            if (!aheadTakesOver()) {
+                explicitSkip = false
+                previousItem = false
+            }
+            return
+        }
         fadeOutCurrentItem()
     }
 
@@ -1337,6 +1351,7 @@ class ScreenController(
         val previousVisibility = oldRoot.visibility
         videoPlayer.release()
         videoParent.removeView(oldRoot)
+        ahead.ownVideoReplaced()
 
         val replacement = LayoutInflater.from(context).inflate(R.layout.video_view, videoParent, false)
         videoParent.addView(replacement, index)
@@ -1371,11 +1386,11 @@ class ScreenController(
     }
 
     override fun onVideoNearEnd() {
-        if (!blackOutMode && !loopUntilSkipped && PlaybackCallbacks.videoEventAppliesTo(currentMedia?.type)) ahead.nearEnd()
+        if (!blackOutMode && PlaybackCallbacks.videoEventAppliesTo(currentMedia?.type)) ahead.nearEnd()
     }
 
     override fun onImageNearEnd() {
-        if (!blackOutMode && !loopUntilSkipped && currentMedia?.type == AerialMediaType.IMAGE) ahead.nearEnd()
+        if (!blackOutMode && currentMedia?.type == AerialMediaType.IMAGE) ahead.nearEnd()
     }
 
     override fun onVideoPrepared() {

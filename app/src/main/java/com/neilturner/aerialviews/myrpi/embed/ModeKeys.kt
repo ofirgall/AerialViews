@@ -20,13 +20,15 @@ data class KeyResult(
  * own rules (open and close, what a held key does) stay in [PanelKeyRouter].
  *
  * - Panel open: every press and release is the panel's, in both modes.
- * - BEHIND_ROWS, panel closed: Back opens the panel, Left/Right go to the previous/next item, OK is
- *   used and does nothing. Up, Down and every other key are not used, so the launcher acts on them.
+ * - BEHIND_ROWS, panel closed: Back opens the panel, Left/Right go to the previous/next item. OK
+ *   (Center, Enter, Numpad Enter), Up, Down and every other key are not used, so the launcher acts
+ *   on them: Up, Down and OK bring its rows back.
  * - ON_ITS_OWN, panel closed: Back opens the panel. Everything else is not used and goes to
  *   InputHelper as before (Left/Right as configured, Up/Down end the screensaver).
  *
  * In BEHIND_ROWS both the press and the release arrive. A key taken on press is taken on release
- * too, so the launcher never sees half of a pair. Skips happen once, on the first press.
+ * too, and a key left to the launcher on press is left to it on release too (even if the panel
+ * opened in between), so the launcher never sees half of a pair. Skips happen once, on the first press.
  */
 class ModeKeys(
     private val mode: PlaybackMode,
@@ -36,15 +38,27 @@ class ModeKeys(
     // Keys whose press we took here (not the panel), so their repeats and release are ours too
     private val held = mutableSetOf<Int>()
 
+    // Keys we told the launcher to act on, so their release goes to it as well
+    private val passed = mutableSetOf<Int>()
+
     fun onKey(
         down: Boolean,
         keyCode: Int,
         repeatCount: Int = 0,
     ): KeyResult {
-        if (panel.onKey(down, keyCode, repeatCount)) return KeyResult(true, KeyEffect.PANEL)
-        if (mode == PlaybackMode.ON_ITS_OWN) return KeyResult(false)
+        if (mode == PlaybackMode.ON_ITS_OWN) {
+            return if (panel.onKey(down, keyCode, repeatCount)) KeyResult(true, KeyEffect.PANEL) else KeyResult(false)
+        }
+        if (panel.onKey(down, keyCode, repeatCount)) {
+            // A release of a key the launcher got the press of belongs to the launcher, whatever the panel did meanwhile
+            if (!down && passed.remove(keyCode)) return KeyResult(false)
+            return KeyResult(true, KeyEffect.PANEL)
+        }
 
-        if (!down) return KeyResult(held.remove(keyCode))
+        if (!down) {
+            passed.remove(keyCode)
+            return KeyResult(held.remove(keyCode))
+        }
         return when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 held.add(keyCode)
@@ -54,12 +68,8 @@ class ModeKeys(
                 KeyResult(true, if (previous) KeyEffect.PREVIOUS else KeyEffect.NEXT)
             }
 
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                held.add(keyCode)
-                KeyResult(true)
-            }
-
             else -> {
+                passed.add(keyCode)
                 KeyResult(false)
             }
         }
