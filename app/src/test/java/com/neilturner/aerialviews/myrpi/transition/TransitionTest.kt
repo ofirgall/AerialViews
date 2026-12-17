@@ -163,4 +163,39 @@ class TransitionTest {
         assertEquals(AppearanceSettings.TRANSITION_CURVE.values, TransitionCurve.entries.map { it.value }.toSet())
         assertEquals(AppearanceSettings.TRANSITION_STYLE.values, TransitionStyle.entries.map { it.value }.toSet())
     }
+
+    @Test
+    fun `video to video crossfades through a still, every other pair fades a view`() {
+        val s = settings(*crossfade)
+        assertEquals(ChangeMethod.CROSSFADE_STILL, Transition.method(s, MediaKind.VIDEO, MediaKind.VIDEO))
+        assertEquals(ChangeMethod.CROSSFADE, Transition.method(s, MediaKind.VIDEO, MediaKind.PHOTO))
+        assertEquals(ChangeMethod.CROSSFADE, Transition.method(s, MediaKind.PHOTO, MediaKind.VIDEO))
+        assertEquals(ChangeMethod.CROSSFADE, Transition.method(s, MediaKind.PHOTO, MediaKind.PHOTO))
+    }
+
+    @Test
+    fun `the dip style, nothing shown yet, nothing ready or the same item back are a dip`() {
+        assertEquals(ChangeMethod.DIP, Transition.method(settings(), MediaKind.VIDEO, MediaKind.VIDEO))
+        val s = settings(*crossfade)
+        assertEquals(ChangeMethod.DIP, Transition.method(s, null, MediaKind.VIDEO))
+        assertEquals(ChangeMethod.DIP, Transition.method(s, MediaKind.VIDEO, MediaKind.VIDEO, nextReady = false))
+        assertEquals(ChangeMethod.DIP, Transition.method(s, MediaKind.VIDEO, MediaKind.VIDEO, freshItem = false))
+    }
+
+    @Test
+    fun `a still is used when the copy worked within 500 ms`() {
+        assertTrue(Transition.stillUsable(copied = true, elapsedMs = 430))
+        assertTrue(Transition.stillUsable(copied = true, elapsedMs = 500))
+        assertFalse(Transition.stillUsable(copied = true, elapsedMs = 501))
+        assertFalse(Transition.stillUsable(copied = false, elapsedMs = 10))
+    }
+
+    @Test
+    fun `the still is at most Full HD and keeps the shape`() {
+        assertEquals(1920 to 1080, Transition.stillSize(1920, 1080))
+        assertEquals(1280 to 720, Transition.stillSize(1280, 720))
+        assertEquals(1920 to 1080, Transition.stillSize(3840, 2160))
+        assertEquals(1440 to 1080, Transition.stillSize(2880, 2160))
+        assertEquals(0 to 0, Transition.stillSize(0, 100))
+    }
 }

@@ -52,6 +52,25 @@ object PictureCopy {
     }
 
     /**
+     * Copies the video's current picture into [into] without waiting; [done] gets the PixelCopy result
+     * on a background thread. False if the copy couldn't even be asked for ([done] is not called then).
+     */
+    fun videoInto(
+        surface: SurfaceView,
+        into: Bitmap,
+        done: (Int) -> Unit,
+    ): Boolean {
+        if (surface.holder.surface?.isValid != true) return false
+        return try {
+            PixelCopy.request(surface, into, { done(it) }, callbacks)
+            true
+        } catch (e: IllegalArgumentException) {
+            Log.w(EmbedService.TAG, "the video's picture can't be copied", e)
+            false
+        }
+    }
+
+    /**
      * Draws [shown] as it was on screen, over [background], then keeps it. Done off the main thread:
      * a photo decoded into graphics memory has to be copied out before it can be drawn.
      */

@@ -74,6 +74,9 @@ sealed interface PanelEffect {
         val value: String,
     ) : PanelEffect
 
+    /** Change to the next item now, as Right does on the playback (the Transition page's "Try it"). */
+    data object NextItem : PanelEffect
+
     /** Start Google's screensaver. Comes after [Close]. */
     data object OpenDefaultScreensaver : PanelEffect
 

@@ -67,6 +67,11 @@ class SettingsHintsTest {
     }
 
     @Test
+    fun `Try it says what OK does, without a from-the-next suffix`() {
+        assertEquals("OK shows the next item with these settings", SettingsHints.of(page("transition", 5)))
+    }
+
+    @Test
     fun `transition rows in a crossfade`() {
         val cross = mapOf("transition_style" to "crossfade", "media_fade_in_duration" to "400")
         val next = " \u00b7 from the next change"

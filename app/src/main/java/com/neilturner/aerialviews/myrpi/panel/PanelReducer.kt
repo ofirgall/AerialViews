@@ -312,6 +312,10 @@ object PanelReducer {
                 }
             }
 
+            is AppearanceSettings.Action -> {
+                PanelResult(s.copy(message = null), listOf(PanelEffect.NextItem))
+            }
+
             else -> {
                 PanelResult(s)
             }

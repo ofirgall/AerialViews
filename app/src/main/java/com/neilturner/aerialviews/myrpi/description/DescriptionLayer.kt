@@ -89,6 +89,9 @@ class DescriptionLayer(
     private var look by mutableStateOf(Look.read(store))
     private var previewMode by mutableStateOf<Preview>(Preview.None)
 
+    // While Live, the info shows in full (opening Settings mid-dip must not leave it empty), until the next change of item starts
+    private var infoForced by mutableStateOf(false)
+
     // Behind the launcher's rows the info and the clock wait for the rows to be gone (see InfoGate)
     private var gateOpen by mutableStateOf(true)
     private var target by mutableStateOf(DescriptionText.EMPTY)
@@ -167,7 +170,10 @@ class DescriptionLayer(
     fun setMedia(newMedia: AerialMedia?) = block.setMedia(newMedia)
 
     /** The dip to black starts: the info fades out over the media fade-out time. */
-    fun dipStarting() = block.dipStarting()
+    fun dipStarting() {
+        infoForced = false
+        block.dipStarting()
+    }
 
     /** The new item is fading in: the text is swapped while invisible, then the info fades in. */
     fun itemShown(media: AerialMedia) = block.itemShown(media)
@@ -208,6 +214,7 @@ class DescriptionLayer(
      * out of the panel's way.
      */
     fun setPreview(value: Preview) {
+        if (value is Preview.Live && previewMode !is Preview.Live) infoForced = true
         previewMode = value
     }
 
@@ -287,7 +294,10 @@ class DescriptionLayer(
                         .align(Alignment.BottomStart)
                         .widthIn(max = infoWidth.dp)
                         .padding(start = InfoLook.START_PADDING_DP.dp, bottom = 36.dp)
-                        .graphicsLayer { alpha = (if (live != null) 1f else blockAlpha.value) * visibility.value * look.infoOpacity },
+                        .graphicsLayer {
+                            alpha =
+                                (if (live != null && infoForced) 1f else blockAlpha.value) * visibility.value * look.infoOpacity
+                        },
             ) {
                 val shadow = shadowOf(look.infoShadow)
                 val font = fontOf(look.infoFont)

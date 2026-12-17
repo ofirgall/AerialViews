@@ -225,6 +225,7 @@ class AppearanceSettingsTest {
                 AppearanceSettings.FADE_IN,
                 AppearanceSettings.BLACK_PAUSE,
                 AppearanceSettings.TRANSITION_CURVE,
+                AppearanceSettings.TRY_IT,
             ),
             AppearanceSettings.categories[4].settings,
         )
@@ -310,6 +311,13 @@ class AppearanceSettingsTest {
         { values[it.key] ?: it.default },
         { loop },
     )
+
+    @Test
+    fun `the Transition summary ignores the Try it row`() {
+        val category = AppearanceSettings.categories.first { it.id == "transition" }
+        assertEquals(AppearanceSettings.TRY_IT, category.settings.last())
+        assertEquals(false, summary("transition").contains("Next item"))
+    }
 
     @Test
     fun `summaries are one line from the current values`() {

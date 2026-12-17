@@ -48,8 +48,12 @@ class AheadPlayback(
         /**
          * Starts the change of item (the dip to black, or a crossfade); false if it can't start now.
          * [fresh] is false when the item coming is the one just left, which has no new frame to show.
+         * [next] is the item coming.
          */
-        fun startDip(fresh: Boolean): Boolean
+        fun startDip(
+            fresh: Boolean,
+            next: AerialMedia,
+        ): Boolean
 
         /**
          * The screen is black: put [media], loaded ahead, on screen. This is the point where the next
@@ -153,12 +157,14 @@ class AheadPlayback(
 
     /**
      * Puts the prepared video player on screen; [active] is the one that was, and becomes the hidden one.
-     * With [crossfade] the one that was stays seen (below), and the new one is on top at alpha 0, for
-     * the screen to fade in; [endCrossfade] comes when it has.
+     * With [crossfade] the one that was stays on screen until [endCrossfade]: below the new one, which
+     * is on top at full alpha (a video surface never has a partial alpha). With [still] a copy of the
+     * leaving picture covers both, so the one that was is hidden at once and fades out as the copy.
      */
     fun swapVideo(
         active: VideoViewBinding,
         crossfade: Boolean = false,
+        still: Boolean = false,
     ): VideoViewBinding {
         val prepared =
             if (restoreInPlace) {
@@ -167,7 +173,10 @@ class AheadPlayback(
             } else {
                 checkNotNull(hiddenVideo) { "No video was prepared" }.also {
                     hiddenVideo = active
-                    if (crossfade && active.root.visibility == View.VISIBLE) {
+                    if (crossfade && still) {
+                        // Covered by the copy of its last picture; its audio plays on
+                        active.videoPlayer.setSurfaceOnTop(false)
+                    } else if (crossfade && active.root.visibility == View.VISIBLE) {
                         active.videoPlayer.setSurfaceBelow()
                     } else if (crossfade) {
                         // It wasn't on screen (a photo was): it stays unseen
@@ -178,12 +187,8 @@ class AheadPlayback(
                     }
                 }
             }
-        if (crossfade) {
-            crossfading = true
-            prepared.videoPlayer.setSurfaceFadingIn(0f)
-        } else {
-            prepared.videoPlayer.setSurfaceOnTop(true)
-        }
+        if (crossfade) crossfading = true
+        prepared.videoPlayer.setSurfaceOnTop(true)
         prepared.root.visibility = View.VISIBLE
         prepared.root.bringToFront()
         prepared.root.requestLayout()
@@ -259,7 +264,7 @@ class AheadPlayback(
         }
     }
 
-    override fun startDip(item: AerialMedia): Boolean = host.startDip(fresh = kept == null || item != kept)
+    override fun startDip(item: AerialMedia): Boolean = host.startDip(fresh = kept == null || item != kept, next = item)
 
     override fun commit(
         item: AerialMedia,

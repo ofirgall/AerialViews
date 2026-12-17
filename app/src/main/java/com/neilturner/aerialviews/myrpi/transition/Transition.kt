@@ -84,8 +84,56 @@ data class TransitionPlan(
     val curve: TransitionCurve,
 )
 
+/** What an item is, as far as a change of item cares. */
+enum class MediaKind { VIDEO, PHOTO }
+
+/**
+ * How the screen gets from one item to the next. A video's surface is never given a partial alpha:
+ * the framework paints black behind it, and the chip's video planes don't blend. So a crossfade into
+ * a video from a video goes through a copy of the leaving frame ([CROSSFADE_STILL]); every pair that
+ * has a photo in it fades a normal view ([CROSSFADE]).
+ */
+enum class ChangeMethod { DIP, CROSSFADE, CROSSFADE_STILL }
+
 /** Decides how a change of item runs. No Android in here. */
 object Transition {
+    /** How long the copy of the leaving video frame may take before the change falls back to a dip. */
+    const val STILL_TIMEOUT_MS = 500L
+
+    /** The biggest copy of a video frame: Full HD is all this screen shows. */
+    const val STILL_MAX_WIDTH = 1920
+    const val STILL_MAX_HEIGHT = 1080
+
+    /** Which way a change from [from] (null: nothing shown yet) to [into] runs. */
+    fun method(
+        settings: TransitionSettings,
+        from: MediaKind?,
+        into: MediaKind,
+        nextReady: Boolean = true,
+        freshItem: Boolean = true,
+    ): ChangeMethod =
+        when {
+            !plan(settings, nextReady, freshItem).crossfade || from == null -> ChangeMethod.DIP
+            from == MediaKind.VIDEO && into == MediaKind.VIDEO -> ChangeMethod.CROSSFADE_STILL
+            else -> ChangeMethod.CROSSFADE
+        }
+
+    /** Whether the copy of the leaving frame can be used: it worked, and in time. */
+    fun stillUsable(
+        copied: Boolean,
+        elapsedMs: Long,
+    ): Boolean = copied && elapsedMs <= STILL_TIMEOUT_MS
+
+    /** The size of the copy of a [width] x [height] surface: the same shape, at most Full HD. */
+    fun stillSize(
+        width: Int,
+        height: Int,
+    ): Pair<Int, Int> {
+        if (width <= 0 || height <= 0) return 0 to 0
+        val scale = minOf(1f, STILL_MAX_WIDTH.toFloat() / width, STILL_MAX_HEIGHT.toFloat() / height)
+        return maxOf(1, (width * scale).toInt()) to maxOf(1, (height * scale).toInt())
+    }
+
     /**
      * The plan for the next change. A crossfade needs the next item ready in the hidden player
      * ([nextReady]) and a fresh one, not the item just left coming back ([freshItem]); without both

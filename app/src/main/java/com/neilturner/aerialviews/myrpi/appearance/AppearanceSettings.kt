@@ -56,6 +56,17 @@ object AppearanceSettings {
         val default: Boolean,
     )
 
+    /**
+     * A row that does something instead of holding a value: OK runs it (Left and Right do nothing), and
+     * nothing is stored. [label] is the row's name, [actionText] what its button says, [hint] the footer line.
+     */
+    data class Action(
+        val id: String,
+        val label: String,
+        val actionText: String,
+        val hint: String,
+    )
+
     /** A number as it is stored: whole numbers without ".0" ("34"), halves as "34.5". */
     fun num(x: Double): String = if (x == Math.floor(x)) x.toLong().toString() else x.toString()
 
@@ -182,7 +193,10 @@ object AppearanceSettings {
             Control.CHOICE,
         )
 
-    /** One page of the Settings panel: at most [MAX_ROWS] rows, so a page never has to scroll. [settings] are [Stepped] or [Toggle]. */
+    /** The last row of the Transition page: shows the next item, to try the settings live. */
+    val TRY_IT = Action("try_it", "Try it", "Next item", "OK shows the next item with these settings")
+
+    /** One page of the Settings panel: at most [MAX_ROWS] rows, so a page never has to scroll. [settings] are [Stepped], [Toggle] or [Action]. */
     data class Category(
         val id: String,
         val title: String,
@@ -202,7 +216,7 @@ object AppearanceSettings {
             Category("clock", "Clock", listOf(CLOCK_SIZE, CLOCK_CORNER, CLOCK_FORMAT, CLOCK_SHADOW, CLOCK_FONT, CLOCK_OPACITY)),
             Category("fade", "Bottom fade", listOf(FADE_STRENGTH, FADE_HEIGHT)),
             Category("timing", "Timing", listOf(PHOTO_TIME, VIDEO_LIMIT, LOOP_VIDEO)),
-            Category("transition", "Transition", listOf(TRANSITION_STYLE, FADE_OUT, FADE_IN, BLACK_PAUSE, TRANSITION_CURVE)),
+            Category("transition", "Transition", listOf(TRANSITION_STYLE, FADE_OUT, FADE_IN, BLACK_PAUSE, TRANSITION_CURVE, TRY_IT)),
         )
 
     val stepped: List<Stepped> get() = categories.flatMap { it.settings }.filterIsInstance<Stepped>()

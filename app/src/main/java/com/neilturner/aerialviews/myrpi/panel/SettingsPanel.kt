@@ -153,6 +153,10 @@ private fun CategoryPage(state: PanelState) {
             is AppearanceSettings.Toggle -> {
                 SwitchRow(setting.label, state.toggled(setting), focused, dim)
             }
+
+            is AppearanceSettings.Action -> {
+                ActionRow(setting.label, setting.actionText, focused)
+            }
         }
     }
 }
@@ -340,6 +344,37 @@ private fun Segments(
                             FontWeight.Medium,
                             if (on) 1f else 0.75f,
                         ).copy(color = if (on) Color.Black else Color.White.copy(alpha = 0.75f)),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** A row that does something: its name, and a button-like pill with what OK does. */
+@Composable
+internal fun ActionRow(
+    label: String,
+    actionText: String,
+    focused: Boolean,
+) {
+    FocusFrame(focused, Modifier.fillMaxWidth().height(ROW_HEIGHT)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, modifier = Modifier.weight(1f), style = panelText(16, FontWeight.Medium), maxLines = 1)
+            Box(
+                Modifier
+                    .height(24.dp)
+                    .drawBehind {
+                        drawRoundRect(
+                            Color.White.copy(alpha = if (focused) 0.9f else 0.25f),
+                            cornerRadius = CornerRadius(size.height / 2),
+                        )
+                    }.padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    actionText,
+                    style = panelText(13, FontWeight.Medium).copy(color = if (focused) Color.Black else Color.White),
                     maxLines = 1,
                 )
             }

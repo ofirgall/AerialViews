@@ -362,15 +362,6 @@ class VideoPlayerView
             }
         }
 
-        /** myrpi: for a crossfade, the surface of the video coming in: on top, and at [alpha] (0 until it fades in). */
-        @OptIn(UnstableApi::class)
-        fun setSurfaceFadingIn(alpha: Float) {
-            (videoSurfaceView as? SurfaceView)?.let {
-                it.setZOrderMediaOverlay(true)
-                it.alpha = alpha
-            }
-        }
-
         /** myrpi: for a crossfade, the video going out stays seen but moves below the one coming in. */
         @OptIn(UnstableApi::class)
         fun setSurfaceBelow() {

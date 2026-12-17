@@ -586,14 +586,15 @@ class PanelReducerTest {
     }
 
     @Test
-    fun `OK on Transition opens its five rows, and Right on Fade out saves the next 50 ms stop`() {
+    fun `OK on Transition opens its rows, and Right on Fade out saves the next 50 ms stop`() {
         val s = settingsPage(4)
         assertEquals(PanelPage.SETTINGS_PAGE, s.page)
         assertEquals(4, s.category)
         assertEquals(
             listOf("Style", "Fade out", "Fade in", "Black pause", "Curve"),
-            s.categoryRows.map { (it as AppearanceSettings.Stepped).label },
+            s.categoryRows.filterIsInstance<AppearanceSettings.Stepped>().map { it.label },
         )
+        assertEquals(AppearanceSettings.TRY_IT, s.categoryRows.last())
         val r = onRow(AppearanceSettings.FADE_OUT).press(KEY_R, 1_000)
         assertEquals(listOf(PanelEffect.AppearanceChanged("media_fade_out_duration", "350")), r.effects)
     }
@@ -606,6 +607,34 @@ class PanelReducerTest {
         assertTrue(r.state.dimmed(AppearanceSettings.BLACK_PAUSE))
         assertFalse(r.state.dimmed(AppearanceSettings.FADE_IN))
         assertFalse(PanelState().dimmed(AppearanceSettings.FADE_OUT))
+    }
+
+    @Test
+    fun `OK on Try it asks for the next item and changes nothing else`() {
+        val s = onRow(AppearanceSettings.TRY_IT)
+        val r = s.press(KEY_OK, 1_000)
+        assertEquals(listOf(PanelEffect.NextItem), r.effects)
+        assertEquals(s.copy(lastInputAt = 1_000), r.state)
+        assertTrue(r.state.open)
+        assertEquals(PanelItem.Setting(AppearanceSettings.TRY_IT), r.state.selectedItem)
+    }
+
+    @Test
+    fun `a held OK on Try it asks once, Left and Right do nothing`() {
+        val s = onRow(AppearanceSettings.TRY_IT)
+        assertTrue(PanelReducer.reduce(s, PanelEvent.Key(KEYCODE_DPAD_CENTER, 1_000, repeat = true)).effects.isEmpty())
+        assertTrue(s.press(KEY_L, 1_000).effects.isEmpty())
+        assertTrue(s.press(KEY_R, 1_000).effects.isEmpty())
+        assertEquals(s.selectedItem, s.press(KEY_R, 1_000).state.selectedItem)
+    }
+
+    @Test
+    fun `Try it is focused and left like the other rows, and Back goes up`() {
+        val s = onRow(AppearanceSettings.TRY_IT)
+        assertEquals(PanelItem.Setting(AppearanceSettings.TRY_IT), s.go(KEY_D).selectedItem)
+        assertEquals(PanelItem.Setting(AppearanceSettings.TRY_IT), s.go(KEY_U).go(KEY_D).selectedItem)
+        assertEquals(PanelPage.SETTINGS_LIST, s.go(KEY_BACK).page)
+        assertFalse(PanelReducer.reduce(s, PanelEvent.Tick(s.lastInputAt + PanelState.PAGE_IDLE_MS + 1)).state.open)
     }
 
     @Test

@@ -44,6 +44,7 @@ object SettingsHints {
         state: PanelState,
         setting: Any,
     ): String? {
+        if (setting is AppearanceSettings.Action) return setting.hint
         val crossfade = state.stepped(AppearanceSettings.TRANSITION_STYLE) == "crossfade"
 
         fun label(s: AppearanceSettings.Stepped) = s.label(state.stepped(s))
