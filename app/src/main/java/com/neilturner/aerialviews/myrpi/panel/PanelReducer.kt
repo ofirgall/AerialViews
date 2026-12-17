@@ -1,6 +1,7 @@
 package com.neilturner.aerialviews.myrpi.panel
 
 import android.view.KeyEvent
+import com.neilturner.aerialviews.myrpi.description.InfoPart
 
 /** The whole behaviour of the panel: a pure function of state and event. */
 object PanelReducer {
@@ -117,9 +118,16 @@ object PanelReducer {
         button: PanelButton,
     ): PanelResult =
         when (button) {
+            PanelButton.TITLE -> {
+                toggleInfo(s, InfoPart.TITLE)
+            }
+
             PanelButton.DESCRIPTION -> {
-                val on = !s.descriptionOn
-                PanelResult(s.copy(descriptionOn = on, message = null), listOf(PanelEffect.ToggleDescription(on)))
+                toggleInfo(s, InfoPart.DESCRIPTION)
+            }
+
+            PanelButton.SOURCE -> {
+                toggleInfo(s, InfoPart.SOURCE)
             }
 
             PanelButton.PAUSE -> {
@@ -131,6 +139,20 @@ object PanelReducer {
                 PanelResult(s.copy(message = null), listOf(PanelEffect.Next))
             }
         }
+
+    private fun toggleInfo(
+        s: PanelState,
+        part: InfoPart,
+    ): PanelResult {
+        val on = !s.infoOn(part)
+        val next =
+            when (part) {
+                InfoPart.TITLE -> s.copy(titleOn = on, message = null)
+                InfoPart.DESCRIPTION -> s.copy(descriptionOn = on, message = null)
+                InfoPart.SOURCE -> s.copy(sourceOn = on, message = null)
+            }
+        return PanelResult(next, listOf(PanelEffect.ToggleInfo(part, on)))
+    }
 
     private fun toggleSource(
         s: PanelState,

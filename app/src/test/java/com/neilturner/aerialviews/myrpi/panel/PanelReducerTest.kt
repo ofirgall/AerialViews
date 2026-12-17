@@ -6,6 +6,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import com.neilturner.aerialviews.myrpi.description.InfoPart
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -45,8 +46,8 @@ class PanelReducerTest {
         assertEquals(PanelSelection(2, 6), s.selection)
         s = s.at(0, 0).press(KEY_L).state
         assertEquals(PanelSelection(0, 0), s.selection)
-        s = s.at(0, 2).press(KEY_R).state
-        assertEquals(PanelSelection(0, 2), s.selection)
+        s = s.at(0, 4).press(KEY_R).state
+        assertEquals(PanelSelection(0, 4), s.selection)
     }
 
     @Test
@@ -99,7 +100,7 @@ class PanelReducerTest {
                 .state.selection,
         )
         assertEquals(
-            PanelSelection(0, 2),
+            PanelSelection(0, 4),
             opened()
                 .at(1, 3)
                 .press(KEY_U)
@@ -108,7 +109,7 @@ class PanelReducerTest {
         assertEquals(
             PanelSelection(1, 3),
             opened()
-                .at(0, 2)
+                .at(0, 4)
                 .press(KEY_D)
                 .state.selection,
         )
@@ -122,21 +123,90 @@ class PanelReducerTest {
     }
 
     @Test
-    fun `OK on description and pause toggles them and emits effects`() {
+    fun `the top line has the three info buttons, then pause and next`() {
+        assertEquals(
+            listOf(PanelButton.TITLE, PanelButton.DESCRIPTION, PanelButton.SOURCE, PanelButton.PAUSE, PanelButton.NEXT),
+            PanelLayout.buttons,
+        )
+        assertEquals(5, PanelLayout.rowSizes[PanelLayout.ROW_BUTTONS])
+    }
+
+    @Test
+    fun `right and left walk across all five buttons`() {
+        var s = opened().at(0, 0)
+        val seen = mutableListOf<PanelButton>()
+        repeat(4) {
+            s = s.press(KEY_R).state
+            seen += (s.selection.item as PanelItem.Button).button
+        }
+        assertEquals(listOf(PanelButton.DESCRIPTION, PanelButton.SOURCE, PanelButton.PAUSE, PanelButton.NEXT), seen)
+        assertEquals(PanelSelection(0, 4), s.press(KEY_R).state.selection)
+        repeat(4) { s = s.press(KEY_L).state }
+        assertEquals(PanelSelection(0, 0), s.selection)
+        assertEquals(PanelSelection(0, 0), s.press(KEY_L).state.selection)
+    }
+
+    @Test
+    fun `OK on title toggles only the title and emits its effect`() {
         var r = opened().at(0, 0).press(KEY_OK)
+        assertFalse(r.state.titleOn)
+        assertTrue(r.state.descriptionOn && r.state.sourceOn)
+        assertEquals(listOf(PanelEffect.ToggleInfo(InfoPart.TITLE, false)), r.effects)
+        r = r.state.press(KEY_OK)
+        assertTrue(r.state.titleOn)
+        assertEquals(listOf(PanelEffect.ToggleInfo(InfoPart.TITLE, true)), r.effects)
+    }
+
+    @Test
+    fun `OK on description toggles only the description and emits its effect`() {
+        var r = opened().at(0, 1).press(KEY_OK)
         assertFalse(r.state.descriptionOn)
-        assertEquals(listOf(PanelEffect.ToggleDescription(false)), r.effects)
-        r = r.state.at(0, 1).press(KEY_OK)
+        assertTrue(r.state.titleOn && r.state.sourceOn)
+        assertEquals(listOf(PanelEffect.ToggleInfo(InfoPart.DESCRIPTION, false)), r.effects)
+        r = r.state.press(KEY_OK)
+        assertTrue(r.state.descriptionOn)
+        assertEquals(listOf(PanelEffect.ToggleInfo(InfoPart.DESCRIPTION, true)), r.effects)
+    }
+
+    @Test
+    fun `OK on source toggles only the source and emits its effect`() {
+        var r = opened().at(0, 2).press(KEY_OK)
+        assertFalse(r.state.sourceOn)
+        assertTrue(r.state.titleOn && r.state.descriptionOn)
+        assertEquals(listOf(PanelEffect.ToggleInfo(InfoPart.SOURCE, false)), r.effects)
+        r = r.state.press(KEY_OK)
+        assertTrue(r.state.sourceOn)
+        assertEquals(listOf(PanelEffect.ToggleInfo(InfoPart.SOURCE, true)), r.effects)
+    }
+
+    @Test
+    fun `all three can be switched off`() {
+        var s = opened().at(0, 0)
+        repeat(3) {
+            s =
+                s
+                    .press(KEY_OK)
+                    .state
+                    .press(KEY_R)
+                    .state
+        }
+        assertFalse(s.titleOn || s.descriptionOn || s.sourceOn)
+    }
+
+    @Test
+    fun `OK on pause and next works from their new places`() {
+        var r = opened().at(0, 3).press(KEY_OK)
         assertTrue(r.state.paused)
         assertEquals(listOf(PanelEffect.TogglePause(true)), r.effects)
         r = r.state.press(KEY_OK)
         assertFalse(r.state.paused)
         assertEquals(listOf(PanelEffect.TogglePause(false)), r.effects)
+        assertEquals(listOf(PanelEffect.Next), opened().at(0, 4).press(KEY_OK).effects)
     }
 
     @Test
     fun `OK on next emits next and the panel stays open`() {
-        val r = opened().at(0, 2).press(KEY_OK)
+        val r = opened().at(0, 4).press(KEY_OK)
         assertEquals(listOf(PanelEffect.Next), r.effects)
         assertTrue(r.state.open)
     }

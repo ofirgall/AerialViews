@@ -946,7 +946,7 @@ class ScreenController(
             store.addEffectListener { effect ->
                 if (isStopped) return@addEffectListener
                 when (effect) {
-                    is PanelEffect.ToggleDescription -> descriptionLayer?.setEnabled(effect.on)
+                    is PanelEffect.ToggleInfo -> descriptionLayer?.setPartEnabled(effect.part, effect.on)
                     is PanelEffect.TogglePause -> if (effect.paused) pauseMedia() else resumeMedia()
                     PanelEffect.Next -> skipItem()
                     else -> Unit

@@ -51,7 +51,14 @@ class DreamActivity :
     }
 
     private lateinit var screenController: ScreenController
-    private val panelStore = PanelStore(MixPrefs(KotprefMixStore).initialState().copy(descriptionOn = DescriptionPrefs.enabled))
+    private val panelStore =
+        PanelStore(
+            MixPrefs(KotprefMixStore).initialState().copy(
+                titleOn = DescriptionPrefs.titleEnabled,
+                descriptionOn = DescriptionPrefs.textEnabled,
+                sourceOn = DescriptionPrefs.sourceEnabled,
+            ),
+        )
     private val panelKeys = PanelKeyRouter(panelStore)
     private val panelLayer = PanelLayer(panelStore, panelKeys)
 

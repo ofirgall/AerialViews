@@ -1,5 +1,7 @@
 package com.neilturner.aerialviews.myrpi.panel
 
+import com.neilturner.aerialviews.myrpi.description.InfoPart
+
 /** Things that can happen to the panel. Times are milliseconds from any steady clock. */
 sealed interface PanelEvent {
     data class Open(
@@ -35,7 +37,9 @@ sealed interface PanelEvent {
 
 /** Things for the caller to carry out. */
 sealed interface PanelEffect {
-    data class ToggleDescription(
+    /** One line of the description view was switched on or off. */
+    data class ToggleInfo(
+        val part: InfoPart,
         val on: Boolean,
     ) : PanelEffect
 

@@ -104,7 +104,9 @@ object SettingsAllowList {
                 Setting("pi_photos_scene_type", Kind.STRING_SET, elements = PiPhotoScenes.ALL.toSet()),
                 // The panel's own scenes, lowercase; each source's own scene setting follows from it
                 Setting("panel_scenes", Kind.STRING_SET, elements = PiPhotoScenes.ALL.toSet()),
-                Setting("description_view_enabled", Kind.BOOL),
+                Setting("description_title_enabled", Kind.BOOL),
+                Setting("description_text_enabled", Kind.BOOL),
+                Setting("description_source_enabled", Kind.BOOL),
                 // Upstream moves the overlays between corners now and then; the clock stays top right
                 Setting("alt_text_position", Kind.BOOL),
             ) +

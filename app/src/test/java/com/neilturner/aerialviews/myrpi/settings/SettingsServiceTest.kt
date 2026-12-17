@@ -101,7 +101,7 @@ internal class SettingsServiceTest {
             string_apple_videos_count=20
             bool_pi_photos_enabled=true
             string_pi_photos_url=https\://photos.example.org/launcher.json
-            bool_description_view_enabled=true
+            bool_description_title_enabled=true
             string_slot_top_right1=CLOCK
             stringset_comm2_videos_scene_type=
             """.trimIndent()
@@ -190,8 +190,8 @@ internal class SettingsServiceTest {
     @Test
     fun `check validates without saving`() {
         val store = FakeStore()
-        assertEquals(WriteResult.Saved(1), SettingsService(store).check("bool_description_view_enabled=false"))
-        assertTrue(SettingsService(store).check("bool_description_view_enabled=maybe") is WriteResult.Rejected)
+        assertEquals(WriteResult.Saved(1), SettingsService(store).check("bool_description_text_enabled=false"))
+        assertTrue(SettingsService(store).check("bool_description_text_enabled=maybe") is WriteResult.Rejected)
         assertEquals(0, store.commits)
         assertTrue(store.all.isEmpty())
     }
@@ -204,7 +204,7 @@ internal class SettingsServiceTest {
 
                 override fun commit(values: Map<String, Any>) = false
             }
-        assertTrue(SettingsService(store).write("bool_description_view_enabled=false") is WriteResult.Rejected)
+        assertTrue(SettingsService(store).write("bool_description_text_enabled=false") is WriteResult.Rejected)
     }
 }
 
@@ -226,5 +226,15 @@ internal class PanelScenesSettingTest {
     fun `panel_scenes rejects a scene the panel does not have`() {
         val result = SettingsService(FakeStore()).write("stringset_panel_scenes=nature|||volcano")
         assertTrue(result is WriteResult.Rejected)
+    }
+
+    @Test
+    fun `the three info switches are accepted and the old one is not`() {
+        val store = FakeStore()
+        val text = "bool_description_title_enabled=false\nbool_description_text_enabled=true\nbool_description_source_enabled=false"
+        assertEquals(WriteResult.Saved(3), SettingsService(store).write(text))
+        assertEquals(false, store.all["description_title_enabled"])
+        assertEquals(false, store.all["description_source_enabled"])
+        assertTrue(SettingsService(FakeStore()).write("bool_description_view_enabled=false") is WriteResult.Rejected)
     }
 }

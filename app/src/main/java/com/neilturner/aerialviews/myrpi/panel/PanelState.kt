@@ -1,10 +1,13 @@
 package com.neilturner.aerialviews.myrpi.panel
 
+import com.neilturner.aerialviews.myrpi.description.InfoPart
+
 enum class PanelSource { APPLE, AMAZON, COMMUNITY, PI_PHOTOS }
 
 enum class PanelScene { NATURE, SEA, BEACH, CITY, SPACE, AERIAL, ABSTRACT }
 
-enum class PanelButton { DESCRIPTION, PAUSE, NEXT }
+/** The top line, left to right: the three info switches, then Pause and Next. */
+enum class PanelButton { TITLE, DESCRIPTION, SOURCE, PAUSE, NEXT }
 
 /** One thing that can be selected in the panel. */
 sealed interface PanelItem {
@@ -68,7 +71,9 @@ data class PanelState(
             PanelScene.SPACE,
             PanelScene.AERIAL,
         ),
+    val titleOn: Boolean = true,
     val descriptionOn: Boolean = true,
+    val sourceOn: Boolean = true,
     val paused: Boolean = false,
     val sourceInfo: Map<PanelSource, SourceInfo> = emptyMap(),
     val message: String? = null,
@@ -78,6 +83,13 @@ data class PanelState(
     val sourcesAtOpen: Set<PanelSource> = sourcesOn,
     val scenesAtOpen: Set<PanelScene> = scenesOn,
 ) {
+    fun infoOn(part: InfoPart): Boolean =
+        when (part) {
+            InfoPart.TITLE -> titleOn
+            InfoPart.DESCRIPTION -> descriptionOn
+            InfoPart.SOURCE -> sourceOn
+        }
+
     fun info(source: PanelSource): SourceInfo = sourceInfo[source] ?: SourceInfo()
 
     companion object {

@@ -40,7 +40,7 @@ import kotlinx.coroutines.delay
  * The description view: its own ComposeView above the existing views (upstream's Compose overlays
  * stay off). Text only recomposes when the [DescriptionText] changes; fades run in the draw phase.
  *
- * Panel API: [setEnabled] (persisted) and [setPanelOpen]. Screensaver API: [setMedia].
+ * Panel API: [setPartEnabled] (persisted) and [setPanelOpen]. Screensaver API: [setMedia].
  */
 class DescriptionLayer(
     context: Context,
@@ -48,12 +48,19 @@ class DescriptionLayer(
     /** Playback position in milliseconds; only read for items with timed descriptions. */
     private val positionMillis: () -> Long,
 ) {
-    private var on by mutableStateOf(DescriptionPrefs.enabled)
+    private var titleOn by mutableStateOf(DescriptionPrefs.titleEnabled)
+    private var descriptionOn by mutableStateOf(DescriptionPrefs.textEnabled)
+    private var sourceOn by mutableStateOf(DescriptionPrefs.sourceEnabled)
     private var panelIsOpen by mutableStateOf(false)
     private var target by mutableStateOf(DescriptionText.EMPTY)
     private var timedMedia by mutableStateOf<AerialMedia?>(null)
 
-    val isEnabled: Boolean get() = on
+    fun isEnabled(part: InfoPart): Boolean =
+        when (part) {
+            InfoPart.TITLE -> titleOn
+            InfoPart.DESCRIPTION -> descriptionOn
+            InfoPart.SOURCE -> sourceOn
+        }
 
     private val composeView =
         ComposeView(context).apply {
@@ -82,10 +89,17 @@ class DescriptionLayer(
         timedMedia = newMedia?.takeIf { it.metadata.pointsOfInterest.size > 1 }
     }
 
-    /** Fades the text in or out straight away and remembers the choice. */
-    fun setEnabled(value: Boolean) {
-        DescriptionPrefs.enabled = value
-        on = value
+    /** Fades one line in or out straight away and remembers the choice. */
+    fun setPartEnabled(
+        part: InfoPart,
+        value: Boolean,
+    ) {
+        DescriptionPrefs.set(part, value)
+        when (part) {
+            InfoPart.TITLE -> titleOn = value
+            InfoPart.DESCRIPTION -> descriptionOn = value
+            InfoPart.SOURCE -> sourceOn = value
+        }
     }
 
     /** The text fades away while the panel is open. */
@@ -95,9 +109,7 @@ class DescriptionLayer(
 
     @Composable
     private fun DescriptionContent() {
-        val visible = on && !panelIsOpen
-        val alpha = remember { Animatable(0f) }
-        var shown by remember { mutableStateOf(DescriptionText.EMPTY) }
+        val open = panelIsOpen
 
         // Timed descriptions: poll once a second, and only touch state when the timed text changed.
         val timed = timedMedia
@@ -115,37 +127,54 @@ class DescriptionLayer(
             }
         }
 
-        // One effect decides the fades: out, swap the text while it is invisible, in again.
-        LaunchedEffect(target, visible) {
-            if (shown != target) {
-                if (alpha.value > 0f) alpha.animateTo(0f, tween(FADE_MILLIS))
-                shown = target
+        // Each line fades on its own, and a line that is gone takes no room, so the rest close up.
+        // With all three off nothing is composed: there is no text, and no shading of ours.
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth(MAX_WIDTH_FRACTION)
+                        .padding(start = 48.dp, bottom = 36.dp),
+            ) {
+                FadeLine(target.title, titleOn && !open, TITLE, 2)
+                FadeLine(target.description, descriptionOn && !open, DESCRIPTION, 2)
+                FadeLine(target.source, sourceOn && !open, SOURCE, 1)
             }
-            val goal = if (visible && !shown.isEmpty) 1f else 0f
+        }
+    }
+
+    /** One line: fades out, swaps its text while invisible, fades in; leaves the layout once invisible. */
+    @Composable
+    private fun FadeLine(
+        text: String,
+        wanted: Boolean,
+        style: TextStyle,
+        maxLines: Int,
+    ) {
+        val alpha = remember { Animatable(0f) }
+        var shown by remember { mutableStateOf("") }
+        var present by remember { mutableStateOf(false) }
+
+        LaunchedEffect(text, wanted) {
+            if (shown != text) {
+                if (alpha.value > 0f) alpha.animateTo(0f, tween(FADE_MILLIS))
+                shown = text
+            }
+            val goal = if (wanted && shown.isNotEmpty()) 1f else 0f
+            if (goal > 0f) present = true
             if (alpha.value != goal) alpha.animateTo(goal, tween(FADE_MILLIS))
+            if (goal == 0f) present = false
         }
 
-        Box(Modifier.fillMaxSize()) {
-            if (!shown.isEmpty) {
-                Column(
-                    modifier =
-                        Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth(MAX_WIDTH_FRACTION)
-                            .padding(start = 48.dp, bottom = 36.dp)
-                            .graphicsLayer { this.alpha = alpha.value },
-                ) {
-                    if (shown.title.isNotEmpty()) {
-                        BasicText(shown.title, style = TITLE, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (shown.description.isNotEmpty()) {
-                        BasicText(shown.description, style = DESCRIPTION, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (shown.source.isNotEmpty()) {
-                        BasicText(shown.source, style = SOURCE, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
+        if (present) {
+            BasicText(
+                shown,
+                modifier = Modifier.graphicsLayer { this.alpha = alpha.value },
+                style = style,
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 
