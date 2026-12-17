@@ -177,6 +177,9 @@ class ScreenController(
     /** The description view (my-rpi); the panel switches it and hides it while open. */
     var descriptionLayer: DescriptionLayer? = null
         private set
+
+    /** Told about each item as it loads, for the panel's now-playing title. */
+    var onMediaLoaded: ((AerialMedia) -> Unit)? = null
     private var forcedMuteVideo = false
     private var userMutedVideo = !GeneralPrefs.playsVideoAudio
     private val cacheRepository = PlaylistCacheRepository(context)
@@ -574,6 +577,7 @@ class ScreenController(
 
         updateMetadataOverlayData(media)
         descriptionLayer?.setMedia(media)
+        onMediaLoaded?.invoke(media)
 
         // Set overlay positions
         overlayHelper.assignOverlaysAndIds(

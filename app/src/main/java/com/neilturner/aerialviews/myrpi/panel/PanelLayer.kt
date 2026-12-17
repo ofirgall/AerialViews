@@ -44,6 +44,9 @@ class PanelLayer(
 
     val nowPlayingTitle: StateFlow<String> get() = nowPlaying
 
+    /** Called on the main thread when the panel opens or closes, e.g. to hide the description. */
+    var onOpenChanged: ((Boolean) -> Unit)? = null
+
     /**
      * Starts watching the store; [root] is the screensaver's root FrameLayout. Safe to call again
      * (a dream window can attach twice): the previous watcher and view are dropped first.
@@ -62,6 +65,7 @@ class PanelLayer(
                         .map { it.open }
                         .distinctUntilChanged()
                         .collectLatest { open ->
+                            onOpenChanged?.invoke(open)
                             if (open) {
                                 show()
                                 while (true) {

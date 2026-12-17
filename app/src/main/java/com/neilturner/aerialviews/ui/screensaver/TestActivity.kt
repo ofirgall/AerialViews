@@ -11,6 +11,7 @@ import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import com.neilturner.aerialviews.R
 import com.neilturner.aerialviews.models.prefs.GeneralPrefs
+import com.neilturner.aerialviews.myrpi.description.DescriptionModel
 import com.neilturner.aerialviews.myrpi.mix.KotprefMixStore
 import com.neilturner.aerialviews.myrpi.mix.MixPrefs
 import com.neilturner.aerialviews.myrpi.panel.PanelKeyRouter
@@ -132,6 +133,8 @@ class TestActivity : AppCompatActivity() {
         setContentView(screenController.view)
         screenController.attachPanelStore(panelStore)
         (screenController.view as? ViewGroup)?.let { panelLayer.install(this, it) }
+        screenController.onMediaLoaded = { panelLayer.setNowPlaying(DescriptionModel.describe(it).title) }
+        panelLayer.onOpenChanged = { screenController.descriptionLayer?.setPanelOpen(it) }
 
         InputHelper.setupGestureListener(
             context = this,
