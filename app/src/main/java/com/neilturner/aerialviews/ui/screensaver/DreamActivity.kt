@@ -16,6 +16,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.neilturner.aerialviews.models.prefs.GeneralPrefs
 import com.neilturner.aerialviews.myrpi.description.DescriptionModel
+import com.neilturner.aerialviews.myrpi.description.DescriptionPrefs
 import com.neilturner.aerialviews.myrpi.mix.KotprefMixStore
 import com.neilturner.aerialviews.myrpi.mix.MixPrefs
 import com.neilturner.aerialviews.myrpi.panel.PanelKeyRouter
@@ -50,7 +51,7 @@ class DreamActivity :
     }
 
     private lateinit var screenController: ScreenController
-    private val panelStore = PanelStore(MixPrefs(KotprefMixStore).initialState())
+    private val panelStore = PanelStore(MixPrefs(KotprefMixStore).initialState().copy(descriptionOn = DescriptionPrefs.enabled))
     private val panelKeys = PanelKeyRouter(panelStore)
     private val panelLayer = PanelLayer(panelStore, panelKeys)
 

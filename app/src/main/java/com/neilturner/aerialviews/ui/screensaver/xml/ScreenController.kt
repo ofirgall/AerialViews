@@ -42,6 +42,8 @@ import com.neilturner.aerialviews.models.videos.AerialMedia
 import com.neilturner.aerialviews.myrpi.description.DescriptionLayer
 import com.neilturner.aerialviews.myrpi.mix.MixController
 import com.neilturner.aerialviews.myrpi.mix.MixHost
+import com.neilturner.aerialviews.myrpi.panel.PanelEffect
+import com.neilturner.aerialviews.myrpi.panel.PanelEvent
 import com.neilturner.aerialviews.myrpi.panel.PanelStore
 import com.neilturner.aerialviews.services.KtorServer
 import com.neilturner.aerialviews.services.MediaService
@@ -166,6 +168,11 @@ class ScreenController(
     private var explicitSkip = false
     private var canSkip = false
     private var isPaused = false
+        set(value) {
+            field = value
+            // myrpi: the panel's Pause button shows the real state, also after Next or a new item
+            panelStore?.dispatch(PanelEvent.PlaybackPaused(value))
+        }
     private var loopUntilSkipped = GeneralPrefs.loopUntilSkipped
     private var pauseStartTime: Long = 0
     private var sleepTimerJob: Job? = null
@@ -877,6 +884,7 @@ class ScreenController(
         if (isStopped) return
         isStopped = true
         mix?.stop()
+        removePanelListener?.invoke()
 
         if (GeneralPrefs.playlistCache) {
             // ExoPlayer must be accessed on the main thread
@@ -926,9 +934,25 @@ class ScreenController(
             }
         }
 
+    private var panelStore: PanelStore? = null
+    private var removePanelListener: (() -> Unit)? = null
+
     fun attachPanelStore(store: PanelStore) {
         mix?.stop()
         mix = MixController(context, store, mixHost).also { it.start() }
+        removePanelListener?.invoke()
+        panelStore = store
+        removePanelListener =
+            store.addEffectListener { effect ->
+                if (isStopped) return@addEffectListener
+                when (effect) {
+                    is PanelEffect.ToggleDescription -> descriptionLayer?.setEnabled(effect.on)
+                    is PanelEffect.TogglePause -> if (effect.paused) pauseMedia() else resumeMedia()
+                    PanelEffect.Next -> skipItem()
+                    else -> Unit
+                }
+            }
+        store.dispatch(PanelEvent.PlaybackPaused(isPaused))
     }
 
     fun skipItem(previous: Boolean = false) {

@@ -22,6 +22,11 @@ sealed interface PanelEvent {
         val info: Map<PanelSource, SourceInfo>,
     ) : PanelEvent
 
+    /** The screensaver paused or resumed, or a new item started (which always plays). */
+    data class PlaybackPaused(
+        val paused: Boolean,
+    ) : PanelEvent
+
     /** A message from outside, such as "Nothing matches..." (null clears it). */
     data class ShowMessage(
         val text: String?,

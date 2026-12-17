@@ -14,6 +14,7 @@ object PanelReducer {
             is PanelEvent.Tick -> tick(state, event.now)
             is PanelEvent.SourceInfoChanged -> PanelResult(state.copy(sourceInfo = state.sourceInfo + event.info))
             is PanelEvent.ShowMessage -> PanelResult(state.copy(message = event.text))
+            is PanelEvent.PlaybackPaused -> PanelResult(state.copy(paused = event.paused))
         }
 
     private fun open(

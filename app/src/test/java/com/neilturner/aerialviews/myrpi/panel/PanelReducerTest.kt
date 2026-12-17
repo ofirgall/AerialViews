@@ -285,4 +285,12 @@ class PanelReducerTest {
         const val KEY_BACK = KEYCODE_BACK
         const val KEYCODE_VOLUME_UP = 24
     }
+
+    @Test
+    fun `the pause button follows the screensaver when a new item starts`() {
+        var s = opened().copy(paused = true)
+        s = PanelReducer.reduce(s, PanelEvent.PlaybackPaused(false)).state
+        assertFalse(s.paused)
+        assertTrue(s.open)
+    }
 }
