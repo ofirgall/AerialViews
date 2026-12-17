@@ -180,6 +180,14 @@ internal class SettingsServiceTest {
     }
 
     @Test
+    fun `up and down can end the screensaver or be ignored, nothing else`() {
+        val store = FakeStore()
+        assertTrue(SettingsService(store).write("string_button_up_press=EXIT\nstring_button_down_press=IGNORE") is WriteResult.Saved)
+        assertEquals("EXIT", store.all["button_up_press"])
+        assertTrue(rejected("string_button_up_press=SKIP_NEXT").single().startsWith("string_button_up_press:"))
+    }
+
+    @Test
     fun `a malformed url is rejected`() {
         for (url in listOf("not a url", "ftp\\://host/x", "http\\://", "photos.example.org/launcher.json")) {
             assertTrue(rejected("string_pi_photos_url=$url").single().startsWith("string_pi_photos_url:"), url)

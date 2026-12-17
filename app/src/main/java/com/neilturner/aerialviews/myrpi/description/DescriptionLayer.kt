@@ -52,6 +52,9 @@ class DescriptionLayer(
     private var descriptionOn by mutableStateOf(DescriptionPrefs.textEnabled)
     private var sourceOn by mutableStateOf(DescriptionPrefs.sourceEnabled)
     private var panelIsOpen by mutableStateOf(false)
+
+    // Behind the launcher's rows the text waits for the rows to be gone (see InfoGate)
+    private var gateOpen by mutableStateOf(true)
     private var target by mutableStateOf(DescriptionText.EMPTY)
     private var timedMedia by mutableStateOf<AerialMedia?>(null)
 
@@ -107,9 +110,18 @@ class DescriptionLayer(
         panelIsOpen = open
     }
 
+    /**
+     * Whether any text may show. Closing it hides the lines at once (no fade) so nothing is left
+     * when the launcher's rows fade back in; opening it lets them fade in as usual.
+     */
+    fun setInfoVisible(visible: Boolean) {
+        gateOpen = visible
+    }
+
     @Composable
     private fun DescriptionContent() {
         val open = panelIsOpen
+        val gate = gateOpen
 
         // Timed descriptions: poll once a second, and only touch state when the timed text changed.
         val timed = timedMedia
@@ -137,9 +149,9 @@ class DescriptionLayer(
                         .fillMaxWidth(MAX_WIDTH_FRACTION)
                         .padding(start = 48.dp, bottom = 36.dp),
             ) {
-                FadeLine(target.title, titleOn && !open, TITLE, 2)
-                FadeLine(target.description, descriptionOn && !open, DESCRIPTION, 2)
-                FadeLine(target.source, sourceOn && !open, SOURCE, 1)
+                FadeLine(target.title, titleOn && !open, gate, TITLE, 2)
+                FadeLine(target.description, descriptionOn && !open, gate, DESCRIPTION, 2)
+                FadeLine(target.source, sourceOn && !open, gate, SOURCE, 1)
             }
         }
     }
@@ -149,6 +161,7 @@ class DescriptionLayer(
     private fun FadeLine(
         text: String,
         wanted: Boolean,
+        gate: Boolean,
         style: TextStyle,
         maxLines: Int,
     ) {
@@ -156,7 +169,13 @@ class DescriptionLayer(
         var shown by remember { mutableStateOf("") }
         var present by remember { mutableStateOf(false) }
 
-        LaunchedEffect(text, wanted) {
+        LaunchedEffect(text, wanted, gate) {
+            if (!gate) {
+                alpha.snapTo(0f)
+                shown = text
+                present = false
+                return@LaunchedEffect
+            }
             if (shown != text) {
                 if (alpha.value > 0f) alpha.animateTo(0f, tween(FADE_MILLIS))
                 shown = text

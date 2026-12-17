@@ -122,6 +122,9 @@ object SettingsAllowList {
                 // Upstream's dip to black between items, in milliseconds
                 Setting("media_fade_out_duration", Kind.STRING, ::millis),
                 Setting("media_fade_in_duration", Kind.STRING, ::millis),
+                // Up and Down end the system screensaver (the panel opens with Back); nothing else allowed
+                Setting("button_up_press", Kind.STRING, oneOf(setOf("EXIT", "IGNORE"))),
+                Setting("button_down_press", Kind.STRING, oneOf(setOf("EXIT", "IGNORE"))),
             ) +
             slots.map { Setting(it, Kind.STRING, oneOf(overlayTypes)) }
 
