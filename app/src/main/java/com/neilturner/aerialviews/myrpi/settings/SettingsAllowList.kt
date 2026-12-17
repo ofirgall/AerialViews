@@ -81,6 +81,11 @@ object SettingsAllowList {
         return if (number != null && number >= -1) null else "'$value' is not a number (-1 means no limit)"
     }
 
+    private fun millis(value: String): String? {
+        val number = value.toIntOrNull()
+        return if (number != null && number in 0..5000) null else "'$value' is not a time from 0 to 5000 ms"
+    }
+
     private fun url(value: String): String? = if (value.isEmpty() || isHttpUrl(value)) null else "'$value' is not a http(s) address"
 
     private fun video(
@@ -114,6 +119,9 @@ object SettingsAllowList {
                 Setting("description_source_enabled", Kind.BOOL),
                 // Upstream moves the overlays between corners now and then; the clock stays top right
                 Setting("alt_text_position", Kind.BOOL),
+                // Upstream's dip to black between items, in milliseconds
+                Setting("media_fade_out_duration", Kind.STRING, ::millis),
+                Setting("media_fade_in_duration", Kind.STRING, ::millis),
             ) +
             slots.map { Setting(it, Kind.STRING, oneOf(overlayTypes)) }
 

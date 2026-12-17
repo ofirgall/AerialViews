@@ -168,6 +168,18 @@ internal class SettingsServiceTest {
     }
 
     @Test
+    fun `the fades between items take milliseconds from 0 to 5000`() {
+        val store = FakeStore()
+        val result = SettingsService(store).write("string_media_fade_out_duration=280\nstring_media_fade_in_duration=210")
+        assertTrue(result is WriteResult.Saved)
+        assertEquals("280", store.all["media_fade_out_duration"])
+        assertEquals("210", store.all["media_fade_in_duration"])
+        for (bad in listOf("fast", "-1", "6000", "")) {
+            assertTrue(rejected("string_media_fade_in_duration=$bad").single().startsWith("string_media_fade_in_duration:"), bad)
+        }
+    }
+
+    @Test
     fun `a malformed url is rejected`() {
         for (url in listOf("not a url", "ftp\\://host/x", "http\\://", "photos.example.org/launcher.json")) {
             assertTrue(rejected("string_pi_photos_url=$url").single().startsWith("string_pi_photos_url:"), url)
