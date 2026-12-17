@@ -123,8 +123,15 @@ internal fun PanelSheetContent(
         Modifier
             .fillMaxWidth()
             .fillMaxHeight(0.55f)
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
-            .padding(start = 48.dp, end = 48.dp, top = 40.dp, bottom = 24.dp),
+            .background(
+                // Dark enough behind the top line already, so text stays readable over bright photos
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.2f to Color.Black.copy(alpha = 0.55f),
+                    0.45f to Color.Black.copy(alpha = 0.75f),
+                    1f to Color.Black.copy(alpha = 0.88f),
+                ),
+            ).padding(start = 48.dp, end = 48.dp, top = 40.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.Bottom,
     ) {
         // Top line: what's playing, and the buttons
