@@ -143,15 +143,27 @@ internal fun PanelSheetContent(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((i, button) in PanelLayout.buttons.withIndex()) {
                     val (icon, label, on) =
                         when (button) {
+                            PanelButton.TITLE -> {
+                                Triple(R.drawable.ic_panel_title, if (state.titleOn) "Title on" else "Title off", state.titleOn)
+                            }
+
                             PanelButton.DESCRIPTION -> {
                                 Triple(
                                     R.drawable.ic_panel_description,
                                     if (state.descriptionOn) "Description on" else "Description off",
                                     state.descriptionOn,
+                                )
+                            }
+
+                            PanelButton.SOURCE -> {
+                                Triple(
+                                    R.drawable.ic_panel_source,
+                                    if (state.sourceOn) "Source on" else "Source off",
+                                    state.sourceOn,
                                 )
                             }
 
@@ -216,12 +228,12 @@ private fun PanelButtonView(
         fill = if (on) OnFill else OffFill,
     ) {
         Row(
-            Modifier.padding(horizontal = 16.dp).fillMaxHeight().alpha(if (on) 1f else OFF_CONTENT_ALPHA),
+            Modifier.padding(horizontal = 12.dp).fillMaxHeight().alpha(if (on) 1f else OFF_CONTENT_ALPHA),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             PanelIcon(icon, 20)
-            Text(label, style = panelText(15, FontWeight.Medium))
+            Text(label, maxLines = 1, style = panelText(14, FontWeight.Medium))
         }
     }
 }
