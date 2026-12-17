@@ -99,7 +99,7 @@ internal fun SettingsPanelContent(state: PanelState) {
         Spacer(Modifier.height(12.dp))
         if (onPage) CategoryPage(state) else CategoryList(state)
         Spacer(Modifier.weight(1f))
-        Text(SettingsHints.of(state), style = panelText(13, FontWeight.Normal, 0.6f), maxLines = 1, overflow = TextOverflow.Clip)
+        Text(SettingsHints.of(state), style = panelText(13, FontWeight.Normal, 0.6f), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -297,7 +297,8 @@ internal fun ChoiceRow(
     focused: Boolean,
     dim: Boolean,
 ) {
-    val inline = options.labels.sumOf { it.length } <= INLINE_OPTION_CHARS
+    // Beside the label only when there is room for both: at most three short options
+    val inline = options.labels.size <= 3 && options.labels.sumOf { it.length } <= INLINE_OPTION_CHARS
     FocusFrame(focused, Modifier.fillMaxWidth().height(ROW_HEIGHT)) {
         if (inline) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).dimmed(dim), verticalAlignment = Alignment.CenterVertically) {
