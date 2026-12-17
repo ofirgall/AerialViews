@@ -168,6 +168,10 @@ class ScreenController(
     private var previousItem = false
     private var explicitSkip = false
     private var canSkip = false
+
+    // myrpi: the fade to black is running, when a press is dropped; firstShown: something has been on screen
+    private var dipOut = false
+    private var firstShown = false
     private var isPaused = false
         set(value) {
             field = value
@@ -779,14 +783,17 @@ class ScreenController(
                 loadingView.alpha = 0f
                 loadingView.visibility = View.INVISIBLE
                 canSkip = true
+                firstShown = true
             }.start()
     }
 
     private fun fadeOutCurrentItem(prepared: Boolean = false) {
+        // myrpi: the dip starts when the next item is ready, not now. A press or an ending while a
+        // fade-in runs is kept, and waits for the fade to end; only the dip itself drops them.
+        if (!prepared && firstShown && !dipOut && aheadTakesOver()) return
         if (!canSkip) return
-        // myrpi: the dip starts when the next item is ready, not now
-        if (!prepared && aheadTakesOver()) return
         canSkip = false
+        dipOut = true
 
         overlayHelper.findOverlay<MetadataOverlay>().forEach {
             it.isFadingOutMedia = true
@@ -819,6 +826,7 @@ class ScreenController(
                 imageViewBinding.imagePlayer.stop()
 
                 // Reset pause state when transitioning between items
+                dipOut = false
                 isPaused = false
                 pauseStartTime = 0
 
@@ -1050,8 +1058,8 @@ class ScreenController(
     }
 
     fun skipItem(previous: Boolean = false) {
-        // myrpi: a press during a fade is dropped, and must not leave its direction behind
-        if (!canSkip) return
+        // myrpi: a press during the dip is dropped, and must not leave its direction behind
+        if (dipOut || !firstShown) return
         explicitSkip = true
         previousItem = previous
         fadeOutCurrentItem()
@@ -1081,6 +1089,7 @@ class ScreenController(
         blackOutSource = source
         sleepTimerJob?.cancel()
         canSkip = false
+        dipOut = false
         ahead.cancel()
 
         loadingView.animate().cancel()
