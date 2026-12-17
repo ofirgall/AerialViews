@@ -31,6 +31,8 @@ data class AerialMediaMetadata(
     var sourceLine: String = "",
     /** The Pi feed's own id for where a photo came from, e.g. `bing`; empty for everything else. */
     var photoSourceId: String = "",
+    /** The scene named in the info line when upstream's SceneType has no such value (e.g. Aerial); empty otherwise. */
+    var sceneLabel: String = "",
 )
 
 data class AerialExifMetadata(

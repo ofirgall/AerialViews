@@ -34,6 +34,12 @@ object PiPhotoScenes {
             .firstOrNull { it != SceneType.UNKNOWN } ?: SceneType.UNKNOWN
     }
 
+    /** The photo's scene as the panel names it (including Aerial, which SceneType lacks); empty if none. */
+    fun sceneLabelOf(photo: PiPhoto): String {
+        val scenes = photo.subjects.flatMap(::scenesFor).toSet()
+        return ALL.firstOrNull { it in scenes }?.replaceFirstChar { it.uppercase() } ?: ""
+    }
+
     private fun key(subject: String) =
         subject
             .trim()
