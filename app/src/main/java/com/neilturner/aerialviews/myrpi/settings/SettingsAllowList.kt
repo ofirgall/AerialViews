@@ -82,11 +82,6 @@ object SettingsAllowList {
         return if (number != null && number >= -1) null else "'$value' is not a number (-1 means no limit)"
     }
 
-    private fun millis(value: String): String? {
-        val number = value.toIntOrNull()
-        return if (number != null && number in 0..5000) null else "'$value' is not a time from 0 to 5000 ms"
-    }
-
     private fun url(value: String): String? = if (value.isEmpty() || isHttpUrl(value)) null else "'$value' is not a http(s) address"
 
     private fun video(
@@ -103,7 +98,7 @@ object SettingsAllowList {
         )
 
     /**
-     * The Appearance page's keys, each with the values its page offers. Upstream's own clock_format
+     * The Settings panel's keys (the Transition page's media fades among them), each with the values its page offers. Upstream's own clock_format
      * also accepts DEFAULT (the TV's setting), which the page doesn't offer but a file may hold.
      */
     private fun appearance(): List<Setting> =
@@ -129,9 +124,6 @@ object SettingsAllowList {
                 Setting("alt_text_position", Kind.BOOL),
                 // Upstream's bottom gradient stays off: our own fade, set on the Appearance page, replaces it
                 Setting("gradient_bottom_show", Kind.BOOL),
-                // Upstream's dip to black between items, in milliseconds
-                Setting("media_fade_out_duration", Kind.STRING, ::millis),
-                Setting("media_fade_in_duration", Kind.STRING, ::millis),
                 // Up and Down end the system screensaver (the panel opens with Back); nothing else allowed
                 Setting("button_up_press", Kind.STRING, oneOf(setOf("EXIT", "IGNORE"))),
                 Setting("button_down_press", Kind.STRING, oneOf(setOf("EXIT", "IGNORE"))),

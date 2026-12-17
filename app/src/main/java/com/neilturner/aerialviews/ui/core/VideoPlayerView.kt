@@ -23,6 +23,8 @@ import com.neilturner.aerialviews.myrpi.ahead.AheadConfig
 import com.neilturner.aerialviews.myrpi.ahead.EndAction
 import com.neilturner.aerialviews.myrpi.ahead.ItemTiming
 import com.neilturner.aerialviews.myrpi.appearance.SharedPrefsAppearanceStore
+import com.neilturner.aerialviews.myrpi.transition.Transition
+import com.neilturner.aerialviews.myrpi.transition.TransitionSettings
 import com.neilturner.aerialviews.services.philips.PhilipsMediaCodecAdapterFactory
 import com.neilturner.aerialviews.ui.controls.ProgressBarEvent
 import com.neilturner.aerialviews.ui.controls.ProgressState
@@ -357,6 +359,24 @@ class VideoPlayerView
             (videoSurfaceView as? SurfaceView)?.let {
                 it.setZOrderMediaOverlay(onTop)
                 it.alpha = if (onTop) 1f else 0f
+            }
+        }
+
+        /** myrpi: for a crossfade, the surface of the video coming in: on top, and at [alpha] (0 until it fades in). */
+        @OptIn(UnstableApi::class)
+        fun setSurfaceFadingIn(alpha: Float) {
+            (videoSurfaceView as? SurfaceView)?.let {
+                it.setZOrderMediaOverlay(true)
+                it.alpha = alpha
+            }
+        }
+
+        /** myrpi: for a crossfade, the video going out stays seen but moves below the one coming in. */
+        @OptIn(UnstableApi::class)
+        fun setSurfaceBelow() {
+            (videoSurfaceView as? SurfaceView)?.let {
+                it.setZOrderMediaOverlay(false)
+                it.alpha = 1f
             }
         }
 
@@ -714,7 +734,7 @@ class VideoPlayerView
                 PlaybackTiming.finishDelayMs(
                     mediaRemainingMs = duration - progress,
                     speed = speed,
-                    fadeOutMs = GeneralPrefs.mediaFadeOutDuration.toLong(),
+                    fadeOutMs = Transition.leadMs(TransitionSettings.read(SharedPrefsAppearanceStore(context))),
                 )
 
             Timber.i(

@@ -135,6 +135,32 @@ class AppearanceMigrationTest {
     }
 
     @Test
+    fun `media fades snap to the nearest 50 ms stop, ties up, and stops stay`() {
+        val out = "media_fade_out_duration"
+        val into = "media_fade_in_duration"
+        assertEquals("300", migrate(out to "280")[out])
+        assertEquals("200", migrate(into to "210")[into])
+        assertEquals("800", migrate(out to "800")[out])
+        assertEquals("600", migrate(into to "600")[into])
+        assertEquals("300", migrate(out to "275")[out])
+        assertEquals("250", migrate(out to "274")[out])
+        assertEquals("0", migrate(into to "0")[into])
+        assertEquals("2000", migrate(out to "3000")[out])
+        assertEquals("fast", migrate(out to "fast")[out])
+        assertEquals("1000", migrate("transition_black_ms" to "1200")["transition_black_ms"])
+    }
+
+    @Test
+    fun `a migrated fade is not touched again`() {
+        val store = FakeStore(mapOf("media_fade_out_duration" to "280", "media_fade_in_duration" to "210"))
+        AppearanceMigration.run(store)
+        assertEquals(1, store.commits)
+        AppearanceMigration.run(store)
+        assertEquals(1, store.commits)
+        assertEquals("300", store.values["media_fade_out_duration"])
+    }
+
+    @Test
     fun `opacity and values on a stop are left alone, and a second run changes nothing`() {
         val before =
             mapOf(

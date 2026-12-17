@@ -4,6 +4,8 @@ import android.content.Context
 import android.text.format.DateFormat
 import android.view.ViewGroup
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -52,6 +54,10 @@ import com.neilturner.aerialviews.models.videos.AerialMedia
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceStore
 import com.neilturner.aerialviews.myrpi.appearance.SharedPrefsAppearanceStore
+import com.neilturner.aerialviews.myrpi.transition.Transition
+import com.neilturner.aerialviews.myrpi.transition.TransitionPlan
+import com.neilturner.aerialviews.myrpi.transition.TransitionSettings
+import com.neilturner.aerialviews.myrpi.transition.easing
 import com.neilturner.aerialviews.ui.overlays.utils.ClockFormatter
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
@@ -95,9 +101,14 @@ class DescriptionLayer(
     private class BlockFade(
         val visible: Boolean,
         val millis: Long,
+        val easing: Easing,
     )
 
-    private var blockFade by mutableStateOf(BlockFade(visible = false, millis = 0))
+    /** How the change that is running goes; the screen sets it before each one (see [Transition.plan]). */
+    @Volatile
+    var plan: TransitionPlan = Transition.plan(TransitionSettings.read(store), nextReady = false)
+
+    private var blockFade by mutableStateOf(BlockFade(visible = false, millis = 0, easing = LinearEasing))
 
     private val block =
         InfoBlock(
@@ -106,7 +117,7 @@ class DescriptionLayer(
                     visible: Boolean,
                     millis: Long,
                 ) {
-                    blockFade = BlockFade(visible, millis)
+                    blockFade = BlockFade(visible, millis, plan.curve.easing(fadeIn = visible))
                 }
 
                 override fun swapText(
@@ -118,8 +129,8 @@ class DescriptionLayer(
                     epoch++
                 }
             },
-            fadeOutMillis = { InfoLook.fadeMillis(GeneralPrefs.mediaFadeOutDuration, InfoLook.DIP_OUT_DEFAULT_MS) },
-            fadeInMillis = { InfoLook.fadeMillis(GeneralPrefs.mediaFadeInDuration, InfoLook.DIP_IN_DEFAULT_MS) },
+            fadeOutMillis = { plan.infoOutMs },
+            fadeInMillis = { plan.infoInMs },
         )
 
     fun isEnabled(part: InfoPart): Boolean = sizeOf(part) > 0f
@@ -221,7 +232,7 @@ class DescriptionLayer(
         val blockAlpha = remember { Animatable(0f) }
         val fade = blockFade
         LaunchedEffect(fade) {
-            blockAlpha.animateTo(if (fade.visible) 1f else 0f, tween(fade.millis.toInt()))
+            blockAlpha.animateTo(if (fade.visible) 1f else 0f, tween(fade.millis.toInt(), easing = fade.easing))
         }
 
         // Hidden behind the rows, or while the panel is open

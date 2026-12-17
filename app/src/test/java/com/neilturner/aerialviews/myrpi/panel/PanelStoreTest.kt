@@ -69,7 +69,7 @@ class PanelStoreTest {
         key(KEYCODE_DPAD_CENTER) // Timing
         repeat(
             AppearanceSettings.categories
-                .last()
+                .first { it.id == "timing" }
                 .settings
                 .indexOf(AppearanceSettings.LOOP_VIDEO),
         ) { key(KEYCODE_DPAD_DOWN) }

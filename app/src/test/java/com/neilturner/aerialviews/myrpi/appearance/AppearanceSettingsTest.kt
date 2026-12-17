@@ -111,10 +111,15 @@ class AppearanceSettingsTest {
             AppearanceSettings.FADE_HEIGHT,
             AppearanceSettings.PHOTO_TIME,
             AppearanceSettings.VIDEO_LIMIT,
+            AppearanceSettings.FADE_OUT,
+            AppearanceSettings.FADE_IN,
+            AppearanceSettings.BLACK_PAUSE,
         )
 
     private val choices =
         listOf(
+            AppearanceSettings.TRANSITION_STYLE,
+            AppearanceSettings.TRANSITION_CURVE,
             AppearanceSettings.INFO_FONT,
             AppearanceSettings.CLOCK_FONT,
             AppearanceSettings.CLOCK_FORMAT,
@@ -194,8 +199,8 @@ class AppearanceSettingsTest {
     }
 
     @Test
-    fun `the four categories each fit a page of seven rows`() {
-        assertEquals(listOf("Info", "Clock", "Bottom fade", "Timing"), AppearanceSettings.categories.map { it.title })
+    fun `the five categories each fit a page of seven rows`() {
+        assertEquals(listOf("Info", "Clock", "Bottom fade", "Timing", "Transition"), AppearanceSettings.categories.map { it.title })
         for (c in AppearanceSettings.categories) assertTrue(c.settings.size in 1..7, c.id)
         assertEquals(
             listOf(
@@ -213,6 +218,87 @@ class AppearanceSettingsTest {
             listOf(AppearanceSettings.PHOTO_TIME, AppearanceSettings.VIDEO_LIMIT, AppearanceSettings.LOOP_VIDEO),
             AppearanceSettings.categories[3].settings,
         )
+        assertEquals(
+            listOf(
+                AppearanceSettings.TRANSITION_STYLE,
+                AppearanceSettings.FADE_OUT,
+                AppearanceSettings.FADE_IN,
+                AppearanceSettings.BLACK_PAUSE,
+                AppearanceSettings.TRANSITION_CURVE,
+            ),
+            AppearanceSettings.categories[4].settings,
+        )
+    }
+
+    @Test
+    fun `the fades are sliders in 50 ms stops with clean labels`() {
+        val out = AppearanceSettings.FADE_OUT
+        assertEquals((0..2000 step 50).map { "$it" }, out.choices.map { it.value })
+        assertEquals(41, out.choices.size)
+        assertEquals((0..2000 step 50).map { "$it" }, AppearanceSettings.FADE_IN.choices.map { it.value })
+        assertEquals((0..1000 step 50).map { "$it" }, AppearanceSettings.BLACK_PAUSE.choices.map { it.value })
+        assertEquals(21, AppearanceSettings.BLACK_PAUSE.choices.size)
+        assertEquals("300", out.default)
+        assertEquals("200", AppearanceSettings.FADE_IN.default)
+        assertEquals("0", AppearanceSettings.BLACK_PAUSE.default)
+        assertEquals(listOf("0 ms", "50 ms", "100 ms"), out.choices.take(3).map { it.label })
+        assertEquals("950 ms", out.label("950"))
+        assertEquals("1 s", out.label("1000"))
+        assertEquals("1.05 s", out.label("1050"))
+        assertEquals("1.25 s", out.label("1250"))
+        assertEquals("1.5 s", out.label("1500"))
+        assertEquals("2 s", out.label("2000"))
+        assertEquals("350", out.step("300", 1))
+        assertEquals("2000", out.step("2000", 1))
+    }
+
+    @Test
+    fun `style and curve are choices with today's look as the defaults`() {
+        val style = AppearanceSettings.TRANSITION_STYLE
+        assertEquals(listOf("dip", "crossfade"), style.choices.map { it.value })
+        assertEquals(listOf("Dip to black", "Crossfade (experimental)"), style.choices.map { it.label })
+        assertEquals("dip", style.default)
+        val curve = AppearanceSettings.TRANSITION_CURVE
+        assertEquals(listOf("linear", "ease_in_out", "ease_out", "emphasized"), curve.choices.map { it.value })
+        assertEquals(listOf("Linear", "Ease in-out", "Ease out", "Emphasized"), curve.choices.map { it.label })
+        assertEquals("linear", curve.default)
+        assertEquals(AppearanceSettings.Control.CHOICE, style.control)
+        assertEquals(AppearanceSettings.Control.CHOICE, curve.control)
+        assertEquals(AppearanceSettings.Control.SLIDER, AppearanceSettings.FADE_OUT.control)
+    }
+
+    @Test
+    fun `the Transition summary names the style, the times and the curve`() {
+        assertEquals("Dip \u00b7 300 / 200 ms \u00b7 Linear", summary("transition"))
+        assertEquals(
+            "Crossfade \u00b7 200 ms \u00b7 Ease in-out",
+            summary("transition", mapOf("transition_style" to "crossfade", "transition_curve" to "ease_in_out")),
+        )
+        assertEquals(
+            "Dip \u00b7 1 s / 1.25 s \u00b7 150 ms black \u00b7 Emphasized",
+            summary(
+                "transition",
+                mapOf(
+                    "media_fade_out_duration" to "1000",
+                    "media_fade_in_duration" to "1250",
+                    "transition_black_ms" to "150",
+                    "transition_curve" to "emphasized",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `the allow-list takes the Transition keys with their stops only`() {
+        for (s in AppearanceSettings.categories[4].settings.filterIsInstance<AppearanceSettings.Stepped>()) {
+            val setting = SettingsAllowList.byKey.getValue(s.key)
+            for (v in s.values) assertNull(setting.check(v), "${s.key}=$v")
+            assertNotNull(setting.check("bogus"), s.key)
+        }
+        // Not a stop: 280 is what the old fades were
+        assertNotNull(SettingsAllowList.byKey.getValue("media_fade_out_duration").check("280"))
+        assertNotNull(SettingsAllowList.byKey.getValue("transition_black_ms").check("1050"))
+        assertEquals(1, SettingsAllowList.settings.count { it.key == "media_fade_out_duration" })
     }
 
     private fun summary(

@@ -51,6 +51,32 @@ class SettingsHintsTest {
     }
 
     @Test
+    fun `transition rows say what they do now, from the next change`() {
+        val next = " \u00b7 from the next change"
+        assertEquals("Fades out to black, then in to the next item$next", SettingsHints.of(page("transition", 0)))
+        assertEquals("Out to black over 300 ms$next", SettingsHints.of(page("transition", 1)))
+        assertEquals("Out to black over 1.25 s$next", SettingsHints.of(page("transition", 1, mapOf("media_fade_out_duration" to "1250"))))
+        assertEquals("Each item fades in over 200 ms$next", SettingsHints.of(page("transition", 2)))
+        assertEquals("No pause at black$next", SettingsHints.of(page("transition", 3)))
+        assertEquals("Holds black for 250 ms$next", SettingsHints.of(page("transition", 3, mapOf("transition_black_ms" to "250"))))
+        assertEquals("The shape of every fade: Linear$next", SettingsHints.of(page("transition", 4)))
+        assertEquals(
+            "The shape of every fade: Ease in-out$next",
+            SettingsHints.of(page("transition", 4, mapOf("transition_curve" to "ease_in_out"))),
+        )
+    }
+
+    @Test
+    fun `transition rows in a crossfade`() {
+        val cross = mapOf("transition_style" to "crossfade", "media_fade_in_duration" to "400")
+        val next = " \u00b7 from the next change"
+        assertEquals("Fades straight into the next item$next", SettingsHints.of(page("transition", 0, cross)))
+        assertEquals("Not used in a crossfade$next", SettingsHints.of(page("transition", 1, cross)))
+        assertEquals("The crossfade lasts 400 ms$next", SettingsHints.of(page("transition", 2, cross)))
+        assertEquals("Not used in a crossfade$next", SettingsHints.of(page("transition", 3, cross)))
+    }
+
+    @Test
     fun `clock rows dim when the clock is off, and the fade height when the fade is off`() {
         val clock = AppearanceSettings.categories.first { it.id == "clock" }.settings
         val off = PanelState(appearance = mapOf("clock_overlay_size" to "off", "bottom_fade_strength" to "0"))

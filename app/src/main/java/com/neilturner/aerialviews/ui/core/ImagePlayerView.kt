@@ -29,6 +29,8 @@ import com.neilturner.aerialviews.models.videos.AerialMedia
 import com.neilturner.aerialviews.myrpi.ahead.AheadConfig
 import com.neilturner.aerialviews.myrpi.ahead.ItemTiming
 import com.neilturner.aerialviews.myrpi.appearance.SharedPrefsAppearanceStore
+import com.neilturner.aerialviews.myrpi.transition.Transition
+import com.neilturner.aerialviews.myrpi.transition.TransitionSettings
 import com.neilturner.aerialviews.services.InputStreamFetcher
 import com.neilturner.aerialviews.ui.controls.ProgressBarEvent
 import com.neilturner.aerialviews.ui.controls.ProgressState
@@ -491,7 +493,7 @@ class ImagePlayerView : FrameLayout {
         listener?.onImagePrepared()
 
         val duration = timing.photoMs()
-        val fadeDuration = GeneralPrefs.mediaFadeOutDuration.toLong()
+        val fadeDuration = Transition.leadMs(TransitionSettings.read(SharedPrefsAppearanceStore(context)))
         val durationMinusFade = duration - fadeDuration
 
         totalDuration = duration

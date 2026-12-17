@@ -85,6 +85,11 @@ object AppearanceSettings {
         }
     }
 
+    /** "0 ms" to "950 ms", then "1 s", "1.05 s", "1.25 s". */
+    fun millisLabel(ms: Int): String = if (ms < 1000) "$ms ms" else "${num(ms / 1000.0)} s"
+
+    private fun millis(range: IntProgression): List<Choice> = range.map { Choice("$it", millisLabel(it)) }
+
     private fun seconds(range: IntProgression): List<Choice> = range.map { Choice("$it", durationLabel(it)) }
 
     /** The sizes before the Appearance page (Medium), which the defaults keep. */
@@ -149,6 +154,34 @@ object AppearanceSettings {
         )
     val LOOP_VIDEO = Toggle("loop_until_skipped", "Loop video", false)
 
+    // Transition: what happens at each change of item. The two fade keys are upstream's own (strings of ms)
+    val TRANSITION_STYLE =
+        Stepped(
+            "transition_style",
+            "Style",
+            listOf(Choice("dip", "Dip to black"), Choice("crossfade", "Crossfade (experimental)")),
+            "dip",
+            Control.CHOICE,
+        )
+    val FADE_OUT = Stepped("media_fade_out_duration", "Fade out", millis(0..2000 step 50), "300", Control.SLIDER)
+    val FADE_IN = Stepped("media_fade_in_duration", "Fade in", millis(0..2000 step 50), "200", Control.SLIDER)
+    val BLACK_PAUSE = Stepped("transition_black_ms", "Black pause", millis(0..1000 step 50), "0", Control.SLIDER)
+
+    /** Linear is today's look: the dip's default curve (accelerate-decelerate) is closest to it of these four. */
+    val TRANSITION_CURVE =
+        Stepped(
+            "transition_curve",
+            "Curve",
+            listOf(
+                Choice("linear", "Linear"),
+                Choice("ease_in_out", "Ease in-out"),
+                Choice("ease_out", "Ease out"),
+                Choice("emphasized", "Emphasized"),
+            ),
+            "linear",
+            Control.CHOICE,
+        )
+
     /** One page of the Settings panel: at most [MAX_ROWS] rows, so a page never has to scroll. [settings] are [Stepped] or [Toggle]. */
     data class Category(
         val id: String,
@@ -169,6 +202,7 @@ object AppearanceSettings {
             Category("clock", "Clock", listOf(CLOCK_SIZE, CLOCK_CORNER, CLOCK_FORMAT, CLOCK_SHADOW, CLOCK_FONT, CLOCK_OPACITY)),
             Category("fade", "Bottom fade", listOf(FADE_STRENGTH, FADE_HEIGHT)),
             Category("timing", "Timing", listOf(PHOTO_TIME, VIDEO_LIMIT, LOOP_VIDEO)),
+            Category("transition", "Transition", listOf(TRANSITION_STYLE, FADE_OUT, FADE_IN, BLACK_PAUSE, TRANSITION_CURVE)),
         )
 
     val stepped: List<Stepped> get() = categories.flatMap { it.settings }.filterIsInstance<Stepped>()
@@ -206,6 +240,19 @@ object AppearanceSettings {
 
             "timing" -> {
                 "Photos ${label(PHOTO_TIME)} \u00b7 Videos ${label(VIDEO_LIMIT)}" + if (toggled(LOOP_VIDEO)) " \u00b7 Loop" else ""
+            }
+
+            "transition" -> {
+                val curve = label(TRANSITION_CURVE)
+                if (stepped(TRANSITION_STYLE) == "crossfade") {
+                    "Crossfade \u00b7 ${label(FADE_IN)} \u00b7 $curve"
+                } else {
+                    val out = label(FADE_OUT)
+                    val into = label(FADE_IN)
+                    val times = if (out.endsWith(" ms") && into.endsWith(" ms")) "${out.removeSuffix(" ms")} / $into" else "$out / $into"
+                    val black = if (stepped(BLACK_PAUSE) == "0") "" else " \u00b7 ${label(BLACK_PAUSE)} black"
+                    "Dip \u00b7 $times$black \u00b7 $curve"
+                }
             }
 
             else -> {

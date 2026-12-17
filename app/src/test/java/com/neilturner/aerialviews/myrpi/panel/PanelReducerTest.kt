@@ -573,16 +573,39 @@ class PanelReducerTest {
     }
 
     @Test
-    fun `the list has four categories and Up and Down stop at its ends`() {
-        assertEquals(listOf("Info", "Clock", "Bottom fade", "Timing"), AppearanceSettings.categories.map { it.title })
+    fun `the list has five categories and Up and Down stop at its ends`() {
+        assertEquals(listOf("Info", "Clock", "Bottom fade", "Timing", "Transition"), AppearanceSettings.categories.map { it.title })
         var s = settingsList()
         // Up from the first category does not go to the bar: it isn't on screen
         assertEquals(PanelItem.Category(0), s.go(KEY_U).selectedItem)
         assertEquals(PanelPage.SETTINGS_LIST, s.go(KEY_U).page)
         repeat(6) { s = s.go(KEY_D) }
-        assertEquals(PanelItem.Category(3), s.selectedItem)
+        assertEquals(PanelItem.Category(4), s.selectedItem)
         s = s.go(KEY_U)
-        assertEquals(PanelItem.Category(2), s.selectedItem)
+        assertEquals(PanelItem.Category(3), s.selectedItem)
+    }
+
+    @Test
+    fun `OK on Transition opens its five rows, and Right on Fade out saves the next 50 ms stop`() {
+        val s = settingsPage(4)
+        assertEquals(PanelPage.SETTINGS_PAGE, s.page)
+        assertEquals(4, s.category)
+        assertEquals(
+            listOf("Style", "Fade out", "Fade in", "Black pause", "Curve"),
+            s.categoryRows.map { (it as AppearanceSettings.Stepped).label },
+        )
+        val r = onRow(AppearanceSettings.FADE_OUT).press(KEY_R, 1_000)
+        assertEquals(listOf(PanelEffect.AppearanceChanged("media_fade_out_duration", "350")), r.effects)
+    }
+
+    @Test
+    fun `OK on Style switches to crossfade and dims the fade out and the black pause`() {
+        val r = onRow(AppearanceSettings.TRANSITION_STYLE).press(KEY_OK, 1_000)
+        assertEquals(listOf(PanelEffect.AppearanceChanged("transition_style", "crossfade")), r.effects)
+        assertTrue(r.state.dimmed(AppearanceSettings.FADE_OUT))
+        assertTrue(r.state.dimmed(AppearanceSettings.BLACK_PAUSE))
+        assertFalse(r.state.dimmed(AppearanceSettings.FADE_IN))
+        assertFalse(PanelState().dimmed(AppearanceSettings.FADE_OUT))
     }
 
     @Test

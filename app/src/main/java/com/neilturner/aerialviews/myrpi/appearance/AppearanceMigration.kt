@@ -27,7 +27,8 @@ interface AppearanceMigrationStore {
  * Second, the words and coarse times of the settings that got fine stops become the nearest new
  * stop, so the look doesn't change (sizes S, M, L are 0.8, 1, 1.25 × the default; shadows Soft and
  * Strong 50 and 100; fade strengths Off, Light, Medium, Strong 0, 35, 60, 85; heights Low, Medium,
- * High 25, 40, 55; photo and video times snap to the nearest stop). Values already on a stop stay.
+ * High 25, 40, 55; photo and video times snap to the nearest stop; the media fades, in ms, snap to the nearest
+ * 50, so 280 becomes 300 and 210 becomes 200). Values already on a stop stay.
  */
 object AppearanceMigration {
     val OLD_TO_NEW: List<Pair<String, String>> =
@@ -88,9 +89,24 @@ object AppearanceMigration {
             setting == AppearanceSettings.INFO_SHADOW || setting == AppearanceSettings.CLOCK_SHADOW -> SHADOWS[old]
             setting == AppearanceSettings.FADE_STRENGTH -> FADE_STRENGTHS[old]
             setting == AppearanceSettings.FADE_HEIGHT -> FADE_HEIGHTS[old]
+            setting in FADE_TIMES -> snapMillis(setting, old)
             setting == AppearanceSettings.PHOTO_TIME || setting == AppearanceSettings.VIDEO_LIMIT -> snap(setting, old)
             else -> null
         }
+    }
+
+    private val FADE_TIMES = setOf(AppearanceSettings.FADE_OUT, AppearanceSettings.FADE_IN, AppearanceSettings.BLACK_PAUSE)
+
+    /** A fade in ms (upstream's 800, our 280) goes to the nearest 50 ms stop, ties up, and no further than the last stop. */
+    private fun snapMillis(
+        setting: AppearanceSettings.Stepped,
+        old: String,
+    ): String? {
+        val n = old.trim().toLongOrNull()?.takeIf { it >= 0 } ?: return null
+        return setting.choices
+            .mapNotNull { it.value.toLongOrNull() }
+            .minWithOrNull(compareBy<Long> { kotlin.math.abs(it - n) }.thenByDescending { it })
+            ?.toString()
     }
 
     /** A time already in seconds goes to the nearest stop (ties up); "0" and other stops stay, and a non-number is left alone. */

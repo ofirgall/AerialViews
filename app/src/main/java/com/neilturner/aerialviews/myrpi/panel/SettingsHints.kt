@@ -7,6 +7,7 @@ object SettingsHints {
     const val LIST = "\u25B2\u25BC choose \u00b7 OK open \u00b7 Back close"
     const val PAGE = "\u25C0 \u25B6 change \u00b7 Back done"
     private const val FROM_NEXT = " \u00b7 from the next item"
+    private const val FROM_NEXT_CHANGE = " \u00b7 from the next change"
 
     /** On the list the keys; on a page the keys, except on a Timing row, which says what it does. */
     fun of(state: PanelState): String {
@@ -32,9 +33,51 @@ object SettingsHints {
                 }
 
                 else -> {
-                    return PAGE
+                    return transition(state, setting) ?: PAGE
                 }
             }
         return text + FROM_NEXT
+    }
+
+    /** A Transition row says what it does now; null for any other row. */
+    private fun transition(
+        state: PanelState,
+        setting: Any,
+    ): String? {
+        val crossfade = state.stepped(AppearanceSettings.TRANSITION_STYLE) == "crossfade"
+
+        fun label(s: AppearanceSettings.Stepped) = s.label(state.stepped(s))
+        val text =
+            when {
+                setting === AppearanceSettings.TRANSITION_STYLE -> {
+                    if (crossfade) "Fades straight into the next item" else "Fades out to black, then in to the next item"
+                }
+
+                setting === AppearanceSettings.FADE_OUT -> {
+                    if (crossfade) "Not used in a crossfade" else "Out to black over ${label(AppearanceSettings.FADE_OUT)}"
+                }
+
+                setting === AppearanceSettings.FADE_IN -> {
+                    val time = label(AppearanceSettings.FADE_IN)
+                    if (crossfade) "The crossfade lasts $time" else "Each item fades in over $time"
+                }
+
+                setting === AppearanceSettings.BLACK_PAUSE -> {
+                    when {
+                        crossfade -> "Not used in a crossfade"
+                        state.stepped(AppearanceSettings.BLACK_PAUSE) == "0" -> "No pause at black"
+                        else -> "Holds black for ${label(AppearanceSettings.BLACK_PAUSE)}"
+                    }
+                }
+
+                setting === AppearanceSettings.TRANSITION_CURVE -> {
+                    "The shape of every fade: ${label(AppearanceSettings.TRANSITION_CURVE)}"
+                }
+
+                else -> {
+                    return null
+                }
+            }
+        return text + FROM_NEXT_CHANGE
     }
 }

@@ -168,13 +168,18 @@ internal class SettingsServiceTest {
     }
 
     @Test
-    fun `the fades between items take milliseconds from 0 to 5000`() {
+    fun `the fades between items take the 50 ms stops from 0 to 2000, and the style and curve their words`() {
         val store = FakeStore()
-        val result = SettingsService(store).write("string_media_fade_out_duration=280\nstring_media_fade_in_duration=210")
+        val result =
+            SettingsService(store).write(
+                "string_media_fade_out_duration=300\nstring_media_fade_in_duration=1250\n" +
+                    "string_transition_black_ms=100\nstring_transition_style=crossfade\nstring_transition_curve=ease_out",
+            )
         assertTrue(result is WriteResult.Saved)
-        assertEquals("280", store.all["media_fade_out_duration"])
-        assertEquals("210", store.all["media_fade_in_duration"])
-        for (bad in listOf("fast", "-1", "6000", "")) {
+        assertEquals("300", store.all["media_fade_out_duration"])
+        assertEquals("1250", store.all["media_fade_in_duration"])
+        assertEquals("crossfade", store.all["transition_style"])
+        for (bad in listOf("fast", "-1", "2050", "280", "")) {
             assertTrue(rejected("string_media_fade_in_duration=$bad").single().startsWith("string_media_fade_in_duration:"), bad)
         }
     }

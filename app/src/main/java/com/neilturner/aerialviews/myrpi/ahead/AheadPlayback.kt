@@ -45,8 +45,11 @@ class AheadPlayback(
         /** Moves the playlist one step and returns that item. */
         fun pickItem(previous: Boolean): AerialMedia?
 
-        /** Starts the fade to black; false if it can't start now. */
-        fun startDip(): Boolean
+        /**
+         * Starts the change of item (the dip to black, or a crossfade); false if it can't start now.
+         * [fresh] is false when the item coming is the one just left, which has no new frame to show.
+         */
+        fun startDip(fresh: Boolean): Boolean
 
         /**
          * The screen is black: put [media], loaded ahead, on screen. This is the point where the next
@@ -115,6 +118,9 @@ class AheadPlayback(
     fun release() {
         machine.release()
         kept = null
+        crossfading = false
+        pendingPrepare = null
+        afterCrossfade.clear()
         timers.values.forEach { handler.removeCallbacks(it) }
         hiddenVideo?.let {
             it.videoPlayer.release()
@@ -128,8 +134,32 @@ class AheadPlayback(
         hiddenImage = null
     }
 
-    /** Puts the prepared video player on screen; [active] is the one that was, and becomes the hidden one. */
-    fun swapVideo(active: VideoViewBinding): VideoViewBinding {
+    // During a crossfade the player that was left is still on screen, though it is the hidden one now:
+    // what would load into it, or let go of what it holds, waits for [endCrossfade]
+    private var crossfading = false
+    private var pendingPrepare: Pair<AerialMedia, Int>? = null
+    private val afterCrossfade = mutableListOf<() -> Unit>()
+
+    /** The crossfade is over and the player that was left is hidden: what waited for it goes ahead. */
+    fun endCrossfade() {
+        crossfading = false
+        val prepare = pendingPrepare
+        pendingPrepare = null
+        val later = afterCrossfade.toList()
+        afterCrossfade.clear()
+        later.forEach { it() }
+        if (prepare != null) prepare(prepare.first, prepare.second)
+    }
+
+    /**
+     * Puts the prepared video player on screen; [active] is the one that was, and becomes the hidden one.
+     * With [crossfade] the one that was stays seen (below), and the new one is on top at alpha 0, for
+     * the screen to fade in; [endCrossfade] comes when it has.
+     */
+    fun swapVideo(
+        active: VideoViewBinding,
+        crossfade: Boolean = false,
+    ): VideoViewBinding {
         val prepared =
             if (restoreInPlace) {
                 restoreInPlace = false
@@ -137,25 +167,40 @@ class AheadPlayback(
             } else {
                 checkNotNull(hiddenVideo) { "No video was prepared" }.also {
                     hiddenVideo = active
-                    active.root.visibility = View.INVISIBLE
-                    active.videoPlayer.setSurfaceOnTop(false)
+                    if (crossfade && active.root.visibility == View.VISIBLE) {
+                        active.videoPlayer.setSurfaceBelow()
+                    } else if (crossfade) {
+                        // It wasn't on screen (a photo was): it stays unseen
+                        active.videoPlayer.setSurfaceOnTop(false)
+                    } else {
+                        active.root.visibility = View.INVISIBLE
+                        active.videoPlayer.setSurfaceOnTop(false)
+                    }
                 }
             }
-        prepared.videoPlayer.setSurfaceOnTop(true)
+        if (crossfade) {
+            crossfading = true
+            prepared.videoPlayer.setSurfaceFadingIn(0f)
+        } else {
+            prepared.videoPlayer.setSurfaceOnTop(true)
+        }
         prepared.root.visibility = View.VISIBLE
         prepared.root.bringToFront()
         prepared.root.requestLayout()
         return prepared
     }
 
-    fun swapImage(active: ImageViewBinding): ImageViewBinding {
+    fun swapImage(
+        active: ImageViewBinding,
+        crossfade: Boolean = false,
+    ): ImageViewBinding {
         if (restoreInPlace) {
             restoreInPlace = false
             return active
         }
         val prepared = checkNotNull(hiddenImage) { "No photo was prepared" }
         hiddenImage = active
-        active.root.visibility = View.INVISIBLE
+        if (crossfade) crossfading = true else active.root.visibility = View.INVISIBLE
         return prepared
     }
 
@@ -174,6 +219,10 @@ class AheadPlayback(
         item: AerialMedia,
         ticket: Int,
     ) {
+        if (crossfading) {
+            pendingPrepare = item to ticket
+            return
+        }
         preparingTicket = ticket
         metadata = null
         if (item.type == AerialMediaType.VIDEO) {
@@ -190,6 +239,11 @@ class AheadPlayback(
     }
 
     override fun discard(item: AerialMedia) {
+        if (crossfading) {
+            // What it would have loaded never started; the hidden player is still the one on its way out
+            if (pendingPrepare?.first == item) pendingPrepare = null
+            return
+        }
         metadata = null
         if (item.type == AerialMediaType.VIDEO) {
             hiddenVideo?.let {
@@ -205,7 +259,7 @@ class AheadPlayback(
         }
     }
 
-    override fun startDip(item: AerialMedia): Boolean = host.startDip()
+    override fun startDip(item: AerialMedia): Boolean = host.startDip(fresh = kept == null || item != kept)
 
     override fun commit(
         item: AerialMedia,
@@ -223,9 +277,21 @@ class AheadPlayback(
     override fun discardKept(item: AerialMedia) {
         val held = kept ?: return
         kept = null
+        if (crossfading) {
+            val own = keptInOwn
+            afterCrossfade += { discardHeld(held, own) }
+            return
+        }
+        discardHeld(held, keptInOwn)
+    }
+
+    private fun discardHeld(
+        held: AerialMedia,
+        keptInOwnNow: Boolean,
+    ) {
         // A held video keeps its decoder, as a hidden player always has; a photo's bitmap is freed
         if (held.type != AerialMediaType.IMAGE) return
-        if (keptInOwn) {
+        if (keptInOwnNow) {
             host.releaseIdlePhoto()
         } else {
             hiddenImage?.let {

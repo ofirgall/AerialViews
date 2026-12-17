@@ -184,7 +184,7 @@ data class PanelState(
 
     /**
      * True for a row whose setting has no effect right now, so the page draws it faint (it stays focusable): the Clock page's
-     * rows when the clock is Off, and the fade's height when the fade is Off.
+     * rows when the clock is Off, the fade's height when the fade is Off, and a crossfade's unused fade out and black pause.
      */
     fun dimmed(setting: Any): Boolean =
         when {
@@ -201,6 +201,11 @@ data class PanelState(
 
             setting === AppearanceSettings.FADE_HEIGHT -> {
                 stepped(AppearanceSettings.FADE_STRENGTH) == "0"
+            }
+
+            // A crossfade has no fade out and no black
+            setting === AppearanceSettings.FADE_OUT || setting === AppearanceSettings.BLACK_PAUSE -> {
+                stepped(AppearanceSettings.TRANSITION_STYLE) == "crossfade"
             }
 
             else -> {

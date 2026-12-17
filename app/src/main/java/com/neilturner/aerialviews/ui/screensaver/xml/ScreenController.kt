@@ -54,6 +54,10 @@ import com.neilturner.aerialviews.myrpi.panel.DefaultScreensaver
 import com.neilturner.aerialviews.myrpi.panel.PanelEffect
 import com.neilturner.aerialviews.myrpi.panel.PanelEvent
 import com.neilturner.aerialviews.myrpi.panel.PanelStore
+import com.neilturner.aerialviews.myrpi.transition.Transition
+import com.neilturner.aerialviews.myrpi.transition.TransitionPlan
+import com.neilturner.aerialviews.myrpi.transition.TransitionSettings
+import com.neilturner.aerialviews.myrpi.transition.interpolator
 import com.neilturner.aerialviews.services.KtorServer
 import com.neilturner.aerialviews.services.MediaService
 import com.neilturner.aerialviews.services.MusicPlayer
@@ -155,8 +159,20 @@ class ScreenController(
     private val overlayRevealTimeout = GeneralPrefs.overlayRevealTimeout.toLong()
     private val overlayFadeOut: Long = GeneralPrefs.overlayFadeOutDuration.toLong()
     private val overlayFadeIn: Long = GeneralPrefs.overlayFadeInDuration.toLong()
-    private val mediaFadeIn = GeneralPrefs.mediaFadeInDuration.toLong()
-    private val mediaFadeOut = GeneralPrefs.mediaFadeOutDuration.toLong()
+
+    // myrpi: the Transition settings are read at each change of item, so a change counts from the next one
+    private val transitionStore = SharedPrefsAppearanceStore(context)
+
+    private fun transitionSettings() = TransitionSettings.read(transitionStore)
+
+    // A crossfade in progress: the item that left stays seen, in the hidden player, until the new one has faded in
+    private var crossfading = false
+    private var crossfadePlan: TransitionPlan? = null
+    private var crossfadeOutVideo: VideoViewBinding? = null
+    private var crossfadeOutImage: ImageViewBinding? = null
+    private var crossfadeFadedView: View? = null
+    private var infoJob: Job? = null
+    private var blackHold: Runnable? = null
     private val overlayVisibleAlpha = OverlayOpacityHelper.visibleAlpha(context)
     private val progressBarLocation = GeneralPrefs.progressBarLocation ?: ProgressBarLocation.DISABLED
     private val progressBarOpacity = GeneralPrefs.progressBarOpacity.toFloat() / 100
@@ -226,9 +242,11 @@ class ScreenController(
                 return if (previous) playlist.previousItem() else playlist.nextItem()
             }
 
-            override fun startDip(): Boolean {
+            override fun startDip(fresh: Boolean): Boolean {
                 if (!canSkip || blackOutMode || isStopped) return false
-                fadeOutCurrentItem(prepared = true)
+                // The next item is ready in the hidden player: a crossfade can go, if that is the style
+                val plan = Transition.plan(transitionSettings(), nextReady = true, freshItem = fresh)
+                if (plan.crossfade) startCrossfade(plan) else fadeOutCurrentItem(prepared = true)
                 return true
             }
 
@@ -679,17 +697,19 @@ class ScreenController(
         if (media.type == AerialMediaType.VIDEO) {
             if (!prepared) videoPlayer.setVideo(media, resumeAtMs)
             videoViewBinding.root.visibility = View.VISIBLE
-            imageViewBinding.root.visibility = View.INVISIBLE
+            // In a crossfade the photo that is leaving stays seen until the video has faded in
+            if (!crossfading) imageViewBinding.root.visibility = View.INVISIBLE
         }
 
         // Images
         if (media.type == AerialMediaType.IMAGE) {
             // A video that was skipped, trimmed or looping would otherwise keep playing behind the
             // photo, and its finish callbacks would advance the photo before its timer elapses.
-            videoPlayer.suspendPlayback()
+            // (in a crossfade the video that is leaving plays on, fading out, and stops when it is gone)
+            if (!crossfading) videoPlayer.suspendPlayback()
             if (!prepared) imagePlayer.setImage(media)
             imageViewBinding.root.visibility = View.VISIBLE
-            videoViewBinding.root.visibility = View.INVISIBLE
+            if (!crossfading) videoViewBinding.root.visibility = View.INVISIBLE
         }
 
         // Best to rest progress bar (if enabled) before media playback
@@ -761,8 +781,9 @@ class ScreenController(
         if (media.type == AerialMediaType.VIDEO) {
             val old = videoViewBinding
             old.videoPlayer.setOnPlayerListener(null)
-            old.videoPlayer.suspendPlayback()
-            videoViewBinding = ahead.swapVideo(old)
+            // In a crossfade it keeps playing under the new one, and is suspended when it has faded
+            if (!crossfading) old.videoPlayer.suspendPlayback()
+            videoViewBinding = ahead.swapVideo(old, crossfading)
             videoPlayer = videoViewBinding.videoPlayer
             videoPlayer.setOnPlayerListener(this)
             videoPlayer.setMuteState(forcedMuteVideo, userMutedVideo)
@@ -770,7 +791,7 @@ class ScreenController(
             renderMetadataOverlays(overlayStateStore.uiState.value)
         } else {
             imagePlayer.setOnPlayerListener(null)
-            imageViewBinding = ahead.swapImage(imageViewBinding)
+            imageViewBinding = ahead.swapImage(imageViewBinding, crossfading)
             imagePlayer = imageViewBinding.imagePlayer
             imagePlayer.setOnPlayerListener(this)
         }
@@ -800,14 +821,30 @@ class ScreenController(
         // myrpi: an end remembered for the item that just left no longer counts
         hold.itemChanged()
 
-        // myrpi: the info swaps its text while invisible and fades in as one block with the item
-        currentMedia?.let { descriptionLayer?.itemShown(it) }
+        // myrpi: how this change runs: the crossfade that is under way, or a dip with the settings as they are now
+        val transition = crossfadePlan?.takeIf { crossfading } ?: Transition.plan(transitionSettings(), nextReady = false)
+        descriptionLayer?.plan = transition
+
+        // myrpi: the info swaps its text while invisible and fades in as one block with the item. In a
+        // crossfade it has left during the first half and comes back in the second.
+        currentMedia?.let { media ->
+            if (crossfading) {
+                infoJob?.cancel()
+                infoJob =
+                    mainScope.launch {
+                        delay(transition.infoOutMs.milliseconds)
+                        if (currentMedia === media) descriptionLayer?.itemShown(media)
+                    }
+            } else {
+                descriptionLayer?.itemShown(media)
+            }
+        }
 
         savePlaybackPosition()
 
         canShowOverlays = false
         var startDelay: Long = 0
-        val overlayDelay = (overlayVisibilityDelay * 1000) + mediaFadeIn
+        val overlayDelay = (overlayVisibilityDelay * 1000) + transition.inMs
 
         // If first video (ie. screensaver startup), fade out 'loading...' text/spinner
         if (loadingContainer.isVisible) {
@@ -848,13 +885,19 @@ class ScreenController(
             }
         }
 
+        if (crossfading) {
+            runCrossfade(transition)
+            return
+        }
+
         // Fade out LoadingView
         // Video should be playing underneath
         loadingView
             .animate()
             .alpha(0f)
             .setStartDelay(startDelay)
-            .setDuration(mediaFadeIn)
+            .setDuration(transition.inMs)
+            .setInterpolator(transition.curve.interpolator(fadeIn = true))
             .withEndAction {
                 loadingView.alpha = 0f
                 loadingView.visibility = View.INVISIBLE
@@ -862,6 +905,130 @@ class ScreenController(
                 canSkip = true
                 firstShown = true
             }.start()
+    }
+
+    /**
+     * myrpi: the crossfade (experimental). The next item is ready in the hidden player, with its first
+     * frame rendered, so it can be put on screen now, invisible, and faded in over the item that is
+     * leaving; the leaving one is stopped and hidden when the fade is over ([finishCrossfade]).
+     */
+    private fun startCrossfade(plan: TransitionPlan) {
+        canSkip = false
+        dipOut = true
+        dropStill()
+        descriptionLayer?.plan = plan
+        descriptionLayer?.dipStarting()
+        overlayHelper.findOverlay<MetadataOverlay>().forEach { it.isFadingOutMedia = true }
+        if (useComposeOverlays) overlayStateStore.setFadingOutMedia(true)
+
+        when (currentMedia?.type) {
+            AerialMediaType.VIDEO -> {
+                crossfadeOutVideo = videoViewBinding
+                videoPlayer.fadeOutAudio(plan.audioOutMs)
+            }
+
+            AerialMediaType.IMAGE -> {
+                crossfadeOutImage = imageViewBinding
+                // Its end timers stop now; the bitmap stays, for a quick way back
+                imageViewBinding.imagePlayer.hold()
+            }
+
+            else -> {
+                Unit
+            }
+        }
+        crossfadePlan = plan
+        crossfading = true
+        isPaused = false
+        pauseStartTime = 0
+        // Posted, so the call that asked for the dip is over before ahead hears that the item is on screen
+        loadingView.post {
+            if (!crossfading) return@post
+            if (isStopped || blackOutMode) {
+                abortCrossfade()
+                return@post
+            }
+            dipOut = false
+            ahead.onDipFinished()
+        }
+    }
+
+    /** The new item is on screen (see [loadItem]): fade in whichever of the two views is on top. */
+    private fun runCrossfade(plan: TransitionPlan) {
+        val outVideo = crossfadeOutVideo
+        val outImage = crossfadeOutImage
+        val incomingIsVideo = currentMedia?.type == AerialMediaType.VIDEO
+        // Views draw in order, so what is on top is faded: in if it is the new item, out if it is the old one.
+        // Opaque layers blend the same either way (the curve is the new item's, so out runs it backwards).
+        val fadingIn: Boolean
+        val view: View
+        if (incomingIsVideo) {
+            if (outImage != null) {
+                // The old photo is above the video stack: the video is shown in full, under it
+                videoPlayer.setSurfaceFadingIn(1f)
+                fadingIn = false
+                view = outImage.root
+            } else {
+                fadingIn = true
+                view = videoPlayer.surfaceForCopy() ?: videoViewBinding.root
+            }
+        } else {
+            val parent = imageViewBinding.root.parent as? ViewGroup
+            val incomingAbove =
+                outImage == null || parent == null || parent.indexOfChild(imageViewBinding.root) > parent.indexOfChild(outImage.root)
+            fadingIn = incomingAbove
+            view = if (incomingAbove) imageViewBinding.root else outImage!!.root
+        }
+        crossfadeFadedView = view
+        view.animate().cancel()
+        view.alpha = if (fadingIn) 0f else 1f
+        view
+            .animate()
+            .alpha(if (fadingIn) 1f else 0f)
+            .setDuration(plan.inMs)
+            .setInterpolator(plan.curve.interpolator(fadeIn = true))
+            .withEndAction { finishCrossfade() }
+            .start()
+    }
+
+    /** The new item has faded in over the old one: the old one is stopped and hidden, and the screen can change item again. */
+    private fun finishCrossfade() {
+        if (!crossfading) return
+        crossfading = false
+        cleanUpCrossfade()
+        ahead.endCrossfade()
+        canSkip = true
+        firstShown = true
+    }
+
+    /** Ends a crossfade at once (blackout, closing): no waiting for the fade. */
+    private fun abortCrossfade() {
+        if (!crossfading) return
+        crossfading = false
+        crossfadeFadedView?.animate()?.cancel()
+        infoJob?.cancel()
+        cleanUpCrossfade()
+        ahead.endCrossfade()
+        dipOut = false
+    }
+
+    private fun cleanUpCrossfade() {
+        crossfadeFadedView = null
+        crossfadePlan = null
+        crossfadeOutVideo?.let { out ->
+            out.videoPlayer.suspendPlayback()
+            out.root.visibility = View.INVISIBLE
+            // The hidden player's picture must never be seen; the one on screen is at full again
+            if (out !== videoViewBinding) out.videoPlayer.setSurfaceOnTop(false)
+        }
+        crossfadeOutImage?.let { out ->
+            out.root.visibility = View.INVISIBLE
+            out.root.alpha = 1f
+        }
+        crossfadeOutVideo = null
+        crossfadeOutImage = null
+        imageViewBinding.root.alpha = 1f
+        if (currentMedia?.type == AerialMediaType.VIDEO) videoPlayer.setSurfaceOnTop(true)
     }
 
     private fun fadeOutCurrentItem(prepared: Boolean = false) {
@@ -872,7 +1039,9 @@ class ScreenController(
         canSkip = false
         dipOut = true
         dropStill()
-        // myrpi: the info fades out as one block with the dip
+        // myrpi: the info fades out as one block with the dip, over the same time and with the same curve
+        val plan = Transition.plan(transitionSettings(), nextReady = false)
+        descriptionLayer?.plan = plan
         descriptionLayer?.dipStarting()
 
         overlayHelper.findOverlay<MetadataOverlay>().forEach {
@@ -886,14 +1055,15 @@ class ScreenController(
         }
 
         if (currentMedia?.type == AerialMediaType.VIDEO) {
-            videoPlayer.fadeOutAudio(mediaFadeOut)
+            videoPlayer.fadeOutAudio(plan.audioOutMs)
         }
 
         // Fade in LoadView (ie. black screen)
         loadingView
             .animate()
             .alpha(1f)
-            .setDuration(mediaFadeOut)
+            .setDuration(plan.outMs)
+            .setInterpolator(plan.curve.interpolator(fadeIn = false))
             .withStartAction {
                 loadingView.visibility = View.VISIBLE
                 loadingView.alpha = 0f
@@ -912,7 +1082,14 @@ class ScreenController(
                 pauseStartTime = 0
 
                 if (prepared) {
-                    if (blackOutMode) ahead.cancel() else ahead.onDipFinished()
+                    val commit = Runnable { if (blackOutMode) ahead.cancel() else ahead.onDipFinished() }
+                    if (plan.blackMs > 0 && !blackOutMode && !isStopped) {
+                        // Black is held, then the next item appears; presses meanwhile wait in ahead's queue
+                        blackHold = commit
+                        loadingView.postDelayed(commit, plan.blackMs)
+                    } else {
+                        commit.run()
+                    }
                     return@withEndAction
                 }
 
@@ -1068,6 +1245,10 @@ class ScreenController(
         mix?.stop()
         removePanelListener?.invoke()
         ahead.release()
+        abortCrossfade()
+        infoJob?.cancel()
+        blackHold?.let { loadingView.removeCallbacks(it) }
+        blackHold = null
 
         if (GeneralPrefs.playlistCache) {
             // ExoPlayer must be accessed on the main thread
@@ -1228,6 +1409,9 @@ class ScreenController(
         canSkip = false
         dipOut = false
         ahead.cancel()
+        abortCrossfade()
+        blackHold?.let { loadingView.removeCallbacks(it) }
+        blackHold = null
 
         loadingView.animate().cancel()
         loadingView.setBackgroundColor(Color.BLACK)
