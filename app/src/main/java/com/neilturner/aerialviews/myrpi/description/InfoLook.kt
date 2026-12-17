@@ -146,17 +146,38 @@ object InfoLook {
     /**
      * Width the info may take. Normally 60% of the screen; with the clock in the bottom right corner
      * it is narrowed so the two never meet. Top corners can't meet the info, which sits at the bottom.
+     * While the Settings panel previews, that clock has moved left by [endInsetDp], so it is the
+     * screen minus the inset that the info shares with it.
      */
     fun infoMaxWidthDp(
         screenWidthDp: Float,
         clockCorner: String,
         clock: SizeStep,
+        endInsetDp: Float = 0f,
     ): Float {
         val normal = screenWidthDp * INFO_WIDTH_FRACTION
         if (clock == SizeStep.OFF || clockCorner != "bottom_right") return normal
-        val clockStart = screenWidthDp - END_PADDING_DP - clockWidthDp(sp(CLOCK_SP, clock))
+        val clockStart = screenWidthDp - endInsetDp - END_PADDING_DP - clockWidthDp(sp(CLOCK_SP, clock))
         return minOf(normal, clockStart - CLOCK_GAP_DP - START_PADDING_DP)
     }
+
+    const val SAMPLE_TITLE = "Title"
+    const val SAMPLE_DESCRIPTION = "A short description of the place appears here, up to two lines."
+    const val SAMPLE_SOURCE = "Source"
+    const val SAMPLE_SCENE = "Scene"
+
+    /** The item's [text], or [sample] when the preview shows samples and the item has none. */
+    fun previewText(
+        text: String,
+        sample: String,
+        samples: Boolean,
+    ): String = if (text.isEmpty() && samples) sample else text
+
+    /** The clock's shift to the left, in dp: only a clock in a right corner moves out of the panel's way. */
+    fun clockShiftDp(
+        clockCorner: String,
+        endInsetDp: Float,
+    ): Float = if (clockCorner == "top_left") 0f else endInsetDp.coerceAtLeast(0f)
 
     /** The scene's name for the info line; empty when unknown. */
     fun sceneLabel(scene: SceneType): String =

@@ -128,4 +128,39 @@ class InfoLookTest {
         assertEquals(1f, InfoLook.opacity("nonsense"))
         assertEquals(1f, InfoLook.opacity("0"))
     }
+
+    @Test
+    fun `an end inset narrows the info beside a bottom right clock`() {
+        val plain = InfoLook.infoMaxWidthDp(960f, "bottom_right", SizeStep.L)
+        val inset = InfoLook.infoMaxWidthDp(960f, "bottom_right", SizeStep.L, 320f)
+        // The clock sits 320 dp further left, so the info gives way by as much as that takes off its room
+        val expected =
+            960f - 320f - InfoLook.END_PADDING_DP - InfoLook.clockWidthDp(InfoLook.sp(InfoLook.CLOCK_SP, SizeStep.L)) -
+                InfoLook.CLOCK_GAP_DP - InfoLook.START_PADDING_DP
+        assertEquals(expected, inset, 0.01f)
+        assertTrue(inset < plain)
+    }
+
+    @Test
+    fun `an end inset changes nothing without a bottom right clock`() {
+        val normal = 960f * 0.6f
+        assertEquals(normal, InfoLook.infoMaxWidthDp(960f, "top_right", SizeStep.L, 320f), 0.01f)
+        assertEquals(normal, InfoLook.infoMaxWidthDp(960f, "bottom_right", SizeStep.OFF, 320f), 0.01f)
+    }
+
+    @Test
+    fun `preview text keeps the item's text and samples only the empty`() {
+        assertEquals("Real", InfoLook.previewText("Real", "Sample", true))
+        assertEquals("Sample", InfoLook.previewText("", "Sample", true))
+        assertEquals("", InfoLook.previewText("", "Sample", false))
+        assertEquals("Real", InfoLook.previewText("Real", "Sample", false))
+    }
+
+    @Test
+    fun `only a right corner clock shifts`() {
+        assertEquals(320f, InfoLook.clockShiftDp("top_right", 320f), 0f)
+        assertEquals(320f, InfoLook.clockShiftDp("bottom_right", 320f), 0f)
+        assertEquals(0f, InfoLook.clockShiftDp("top_left", 320f), 0f)
+        assertEquals(0f, InfoLook.clockShiftDp("top_right", 0f), 0f)
+    }
 }

@@ -23,6 +23,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.neilturner.aerialviews.R
 import com.neilturner.aerialviews.myrpi.description.DescriptionModel
+import com.neilturner.aerialviews.myrpi.description.Preview
 import com.neilturner.aerialviews.myrpi.mix.KotprefMixStore
 import com.neilturner.aerialviews.myrpi.mix.MixPrefs
 import com.neilturner.aerialviews.myrpi.panel.PanelKeyRouter
@@ -136,7 +137,10 @@ class EmbedService : Service() {
             newController.attachPanelStore(store)
             (view as? ViewGroup)?.let { layer.install(owner, it) }
             newController.onMediaLoaded = { layer.setNowPlaying(DescriptionModel.describe(it).title) }
-            layer.onOpenChanged = { newController.descriptionLayer?.setPanelOpen(it) }
+            layer.onPreviewChanged = { p ->
+                newController.descriptionLayer?.setPreview(p)
+                newController.holdItem(p is Preview.Live)
+            }
 
             newHost.setView(view, width, height)
             view.addOnAttachStateChangeListener(rootListener)
