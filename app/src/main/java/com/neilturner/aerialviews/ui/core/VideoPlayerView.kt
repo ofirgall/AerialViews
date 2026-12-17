@@ -149,13 +149,18 @@ class VideoPlayerView
             cancelVolumeFade()
         }
 
-        fun setVideo(media: AerialMedia) {
+        /** [resumeAtMs], if past the video's start and before its end, is where it starts instead. */
+        fun setVideo(
+            media: AerialMedia,
+            resumeAtMs: Long = 0L,
+        ) {
             // A pending finish timer belongs to the previous video, not this one.
             removeCallbacks(almostFinishedRunnable)
             removeCallbacks(nearEndRunnable)
             removeCallbacks(loopRunnable)
             stopStallWatchdog()
             state = VideoState() // Reset params for each video
+            state.resumeMs = resumeAtMs
             state.type = media.source
             state.isLive = media.isLive
             currentMedia = media
@@ -328,6 +333,10 @@ class VideoPlayerView
             listener?.onVideoAheadReady()
         }
 
+        /** myrpi: the surface the video is drawn on, for copying its last picture. */
+        @OptIn(UnstableApi::class)
+        fun surfaceForCopy(): SurfaceView? = videoSurfaceView as? SurfaceView
+
         /** myrpi: starts the item that [prepareAhead] loaded, as if it had just become ready. */
         fun activateAhead() {
             aheadPending = false
@@ -414,10 +423,14 @@ class VideoPlayerView
 
                 state.prepared = true
 
-                if (state.startPosition > 0) {
+                // myrpi: coming back to the home screen carries on where the video was
+                val resumeAt = ItemTiming.resumeAt(state.resumeMs, state.startPosition, state.endPosition)
+                state.resumeMs = 0L
+                if (state.startPosition > 0 || resumeAt > 0) {
+                    val target = maxOf(state.startPosition, resumeAt)
                     aheadFrameRendered = false
-                    Timber.i("Seeking to ${state.startPosition.milliseconds}")
-                    player?.seekTo(state.startPosition)
+                    Timber.i("Seeking to ${target.milliseconds}")
+                    player?.seekTo(target)
                     return // Let the next STATE_READY (post-seek) handle the rest
                 }
             }
@@ -826,5 +839,7 @@ data class VideoState(
     var prepared: Boolean = false,
     var loopCount: Int = 0,
     var startPosition: Long = 0L,
+    /** myrpi: where to carry on from, once; 0 starts at [startPosition]. */
+    var resumeMs: Long = 0L,
     var endPosition: Long = 0L,
 )

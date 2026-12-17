@@ -61,6 +61,11 @@ class SettingsProvider : ContentProvider() {
             if (file.length() > MAX_BYTES) throw IOException("file is too big")
             val text = file.readText(Charsets.UTF_8)
             val outcome = if (method == "check") service().check(text) else service().write(text)
+            // New settings may change what the playlist holds, so the home screen builds it again
+            if (method != "check") {
+                com.neilturner.aerialviews.myrpi.embed.LastPlayback
+                    .forget()
+            }
             when (outcome) {
                 is WriteResult.Saved -> result.putInt(if (method == "check") "valid" else "saved", outcome.count)
                 is WriteResult.Rejected -> result.putString("error", outcome.errors.joinToString("; "))

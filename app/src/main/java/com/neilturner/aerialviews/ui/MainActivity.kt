@@ -68,6 +68,9 @@ class MainActivity :
 
     override fun onResume() {
         super.onResume()
+        // myrpi: settings changed here may change what the playlist holds, so the home screen builds it again
+        com.neilturner.aerialviews.myrpi.embed.LastPlayback
+            .forget()
         lifecycleScope.launch {
             val startedScreensaver = handleCustomLaunching()
             if (!startedScreensaver && UpdateFeature.ENABLED) {

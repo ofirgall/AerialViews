@@ -1,6 +1,7 @@
 package com.neilturner.aerialviews.ui.screensaver.xml
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -8,6 +9,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +29,7 @@ import com.neilturner.aerialviews.databinding.ImageViewBinding
 import com.neilturner.aerialviews.databinding.OverlayViewBinding
 import com.neilturner.aerialviews.databinding.VideoViewBinding
 import com.neilturner.aerialviews.models.LoadingStatus
+import com.neilturner.aerialviews.models.MediaFetchResult
 import com.neilturner.aerialviews.models.MediaPlaylist
 import com.neilturner.aerialviews.models.OverlayIds
 import com.neilturner.aerialviews.models.enums.AerialMediaType
@@ -42,6 +45,8 @@ import com.neilturner.aerialviews.models.videos.AerialMedia
 import com.neilturner.aerialviews.myrpi.ahead.AheadPlayback
 import com.neilturner.aerialviews.myrpi.appearance.SharedPrefsAppearanceStore
 import com.neilturner.aerialviews.myrpi.description.DescriptionLayer
+import com.neilturner.aerialviews.myrpi.embed.LastPlayback
+import com.neilturner.aerialviews.myrpi.embed.PictureCopy
 import com.neilturner.aerialviews.myrpi.mix.MixController
 import com.neilturner.aerialviews.myrpi.mix.MixHost
 import com.neilturner.aerialviews.myrpi.panel.DefaultScreensaver
@@ -125,6 +130,8 @@ enum class BlackOutSource {
 
 class ScreenController(
     val context: Context,
+    // myrpi: where the home screen's playback was when it last left off (see LastPlayback)
+    private val resume: LastPlayback.Resume? = null,
 ) : OnVideoPlayerEventListener,
     OnImagePlayerEventListener {
     private val mainScope = CoroutineScope(Dispatchers.Main)
@@ -429,12 +436,14 @@ class ScreenController(
             }
 
             // Build playlist and start screensaver
+            // myrpi: coming back to the home screen reuses the playlist it left
             val mediaResult =
-                MediaService(context).fetchMedia { status ->
-                    mainScope.launch {
-                        onLoadingStatus(status)
+                resume?.let { MediaFetchResult(it.playlist, null) }
+                    ?: MediaService(context).fetchMedia { status ->
+                        mainScope.launch {
+                            onLoadingStatus(status)
+                        }
                     }
-                }
             playlist = mediaResult.mediaPlaylist
             DreamTiming.mark("playlist.resolved", "size=${playlist.size};cached=${mediaResult.isFromCache}")
             if (playlist.size > 0) {
@@ -453,7 +462,7 @@ class ScreenController(
                 }
                 if (startPlayback) {
                     DreamTiming.mark("playback.start", "cached=${mediaResult.isFromCache}")
-                    loadNextItem()
+                    if (resume != null) loadItem(resume.media, resumeAtMs = resume.positionMs) else loadNextItem()
                     scheduleSleepTimer()
                 }
                 scheduleScheduledBlackout()
@@ -610,6 +619,7 @@ class ScreenController(
     private fun loadItem(
         media: AerialMedia,
         prepared: Boolean = false,
+        resumeAtMs: Long = 0L,
     ) {
         // myrpi: loading the old way drops whatever was prepared ahead
         if (!prepared) {
@@ -663,7 +673,7 @@ class ScreenController(
 
         // Videos
         if (media.type == AerialMediaType.VIDEO) {
-            if (!prepared) videoPlayer.setVideo(media)
+            if (!prepared) videoPlayer.setVideo(media, resumeAtMs)
             videoViewBinding.root.visibility = View.VISIBLE
             imageViewBinding.root.visibility = View.INVISIBLE
         }
@@ -690,6 +700,55 @@ class ScreenController(
         }
         if (prepared && media.type == AerialMediaType.IMAGE) {
             imagePlayer.showPrepared()
+        }
+    }
+
+    private var stillView: ImageView? = null
+
+    /** myrpi: [picture] stays over everything until the first item has faded in over it. */
+    fun showStill(picture: Bitmap) {
+        val root = loadingView as? ViewGroup ?: return
+        dropStill()
+        val still =
+            ImageView(context).apply {
+                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setImageBitmap(picture)
+            }
+        // Above the dip's colour, below the loading text
+        root.addView(still, 1)
+        stillView = still
+    }
+
+    private fun dropStill() {
+        val still = stillView ?: return
+        stillView = null
+        (loadingView as? ViewGroup)?.removeView(still)
+    }
+
+    /** myrpi: where to carry on next time, or null if nothing has been shown yet. */
+    fun resumePoint(): LastPlayback.Resume? {
+        val media = currentMedia ?: return null
+        if (!this::playlist.isInitialized || !firstShown || blackOutMode) return null
+        val position = if (media.type == AerialMediaType.VIDEO) videoPlayer.currentPosition.toLong() else 0L
+        return LastPlayback.Resume(playlist, media, position, System.currentTimeMillis())
+    }
+
+    /** myrpi: keeps a copy of the picture on screen, to show at once next time. */
+    fun keepLastPicture(cacheDir: java.io.File) {
+        val media = currentMedia ?: return
+        if (!firstShown || blackOutMode) return
+        when (media.type) {
+            AerialMediaType.VIDEO -> {
+                videoPlayer.surfaceForCopy()?.let { PictureCopy.video(it) }?.let { LastPlayback.saveFrame(it, cacheDir) }
+            }
+
+            AerialMediaType.IMAGE -> {
+                // The photo player on screen, which loading ahead may have swapped
+                imageViewBinding.imagePlayer.shownPicture()?.let {
+                    PictureCopy.keepPhoto(it, ColourHelper.colourFromString(GeneralPrefs.backgroundPhotos), cacheDir)
+                }
+            }
         }
     }
 
@@ -792,6 +851,7 @@ class ScreenController(
             .withEndAction {
                 loadingView.alpha = 0f
                 loadingView.visibility = View.INVISIBLE
+                dropStill()
                 canSkip = true
                 firstShown = true
             }.start()
@@ -804,6 +864,7 @@ class ScreenController(
         if (!canSkip) return
         canSkip = false
         dipOut = true
+        dropStill()
         // myrpi: the info fades out as one block with the dip
         descriptionLayer?.dipStarting()
 

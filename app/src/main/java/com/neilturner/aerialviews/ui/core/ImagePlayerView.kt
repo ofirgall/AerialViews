@@ -1,7 +1,10 @@
 package com.neilturner.aerialviews.ui.core
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.drawable.Animatable
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
@@ -121,6 +124,32 @@ class ImagePlayerView : FrameLayout {
         addView(backgroundImageView)
         addView(foregroundImageView)
     }
+
+    /** myrpi: the photo on screen, where it sits in this view, for LastPlayback. Null when there is none. */
+    fun shownPicture(): ShownPicture? {
+        val drawable = foregroundImageView.drawable as? BitmapDrawable ?: return null
+        val bitmap = drawable.bitmap ?: return null
+        if (width == 0 || height == 0 || drawable.intrinsicWidth <= 0 || drawable.intrinsicHeight <= 0) return null
+        val matrix =
+            if (foregroundImageView.scaleType == ImageView.ScaleType.FIT_XY) {
+                Matrix().apply {
+                    setScale(width / drawable.intrinsicWidth.toFloat(), height / drawable.intrinsicHeight.toFloat())
+                }
+            } else {
+                Matrix(foregroundImageView.imageMatrix)
+            }
+        return ShownPicture(bitmap, drawable.intrinsicWidth, drawable.intrinsicHeight, matrix, width, height)
+    }
+
+    /** A photo as drawn: [bitmap] fills [drawWidth] × [drawHeight], placed in a [viewWidth] × [viewHeight] view by [matrix]. */
+    class ShownPicture(
+        val bitmap: Bitmap,
+        val drawWidth: Int,
+        val drawHeight: Int,
+        val matrix: Matrix,
+        val viewWidth: Int,
+        val viewHeight: Int,
+    )
 
     fun release() {
         ioJob.cancel()

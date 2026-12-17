@@ -45,6 +45,19 @@ class ItemTiming(
             limitMs: Long,
         ): Long = if (limitMs > 0 && durationMs > 0) minOf(durationMs, limitMs) else durationMs
 
+        /** A video carried on with less than this left would end at once, so it starts over instead. */
+        const val RESUME_MARGIN_MS = 5000L
+
+        /**
+         * Where a video carries on when the home screen comes back: [resumeMs] if it is past [startMs]
+         * and well before [endMs] (0 or less: end unknown). Otherwise 0, which plays it from its start.
+         */
+        fun resumeAt(
+            resumeMs: Long,
+            startMs: Long,
+            endMs: Long,
+        ): Long = if (resumeMs > startMs && (endMs <= startMs || resumeMs < endMs - RESUME_MARGIN_MS)) resumeMs else 0L
+
         /** At the end a video starts again with Loop video on; a photo always moves on. */
         fun endAction(
             isVideo: Boolean,

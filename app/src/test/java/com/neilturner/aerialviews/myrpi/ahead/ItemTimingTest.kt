@@ -91,4 +91,13 @@ class ItemTimingTest {
         store.set(AppearanceSettings.VIDEO_LIMIT, "0")
         assertEquals(0L, timing.videoLimitMs())
     }
+
+    @Test
+    fun `a video carries on where it was, unless that is too near its end`() {
+        assertEquals(42_000L, ItemTiming.resumeAt(42_000, 0, 120_000))
+        assertEquals(42_000L, ItemTiming.resumeAt(42_000, 0, 0)) // end unknown
+        assertEquals(0L, ItemTiming.resumeAt(117_000, 0, 120_000)) // 3 s left: from the start
+        assertEquals(0L, ItemTiming.resumeAt(0, 0, 120_000))
+        assertEquals(0L, ItemTiming.resumeAt(5_000, 10_000, 120_000)) // before a segment's start
+    }
 }

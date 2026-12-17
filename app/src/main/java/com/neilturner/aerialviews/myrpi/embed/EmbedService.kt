@@ -84,6 +84,10 @@ class EmbedService : Service() {
         private var keys: ModeKeys? = null
         private var gate: InfoGate? = null
         private var released = false
+
+        // Where the playback was when the home screen last left, taken once
+        private val generation = LastPlayback.generation
+        private val resumed = LastPlayback.take(System.currentTimeMillis())
         private val death = IBinder.DeathRecipient { main.post { if (session === this) detach("host died") } }
         private val rootListener =
             object : View.OnAttachStateChangeListener {
@@ -107,8 +111,12 @@ class EmbedService : Service() {
                 PanelStore(MixPrefs(KotprefMixStore).initialState())
             val router = PanelKeyRouter(store)
             val layer = PanelLayer(store, router)
-            val newController = ScreenController(themed)
+            val newController = ScreenController(themed, resumed)
             controller = newController
+            // The last picture shows at once, until the first item has faded in over it
+            val still = LastPlayback.frame(cacheDir)
+            still?.let { newController.showStill(it) }
+            Log.i(TAG, "start: picture=${still != null} same item=${resumed != null}")
             newController.setEmbeddedOverlaysShown(false)
             panelLayer = layer
             val view = newController.view
@@ -168,6 +176,13 @@ class EmbedService : Service() {
             runCatching { hostToken.unlinkToDeath(death, 0) }
             runCatching { root?.removeOnAttachStateChangeListener(rootListener) }
             runCatching { panelLayer?.uninstall() }.onFailure { Log.w(TAG, "panel uninstall failed", it) }
+            // Kept for coming back: the picture now, and where to carry on (or the point this session never got past)
+            runCatching {
+                controller?.let {
+                    it.keepLastPicture(cacheDir)
+                    LastPlayback.save(it.resumePoint() ?: resumed, generation)
+                }
+            }.onFailure { Log.w(TAG, "keeping the last picture failed", it) }
             runCatching { controller?.stop() }.onFailure { Log.e(TAG, "stop failed", it) }
             runCatching { host?.release() }.onFailure { Log.e(TAG, "host release failed", it) }
             runCatching { owner.destroy() }
