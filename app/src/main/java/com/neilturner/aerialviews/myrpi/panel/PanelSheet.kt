@@ -247,8 +247,13 @@ private fun SourceCard(
         fill = if (bright) OnFill else OffFill,
     ) {
         Box(Modifier.fillMaxSize().padding(14.dp)) {
-            Column(Modifier.alpha(if (bright) 1f else OFF_CONTENT_ALPHA), verticalArrangement = Arrangement.SpaceBetween) {
-                PanelIcon(icon, 28)
+            // Icon beside the name and count: stacked, the three don't fit in the card's height
+            Row(
+                Modifier.fillMaxHeight().alpha(if (bright) 1f else OFF_CONTENT_ALPHA),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                PanelIcon(icon, 30)
                 Column {
                     Text(name, style = panelText(17, FontWeight.SemiBold), maxLines = 1)
                     Text(count, style = panelText(13, FontWeight.Normal, 0.75f), maxLines = 1)
