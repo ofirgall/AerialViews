@@ -153,7 +153,7 @@ object InfoLook {
     fun clockWidthDp(sizeSp: Float): Float = sizeSp * 5.2f
 
     /** Most of the screen's width the music line may take. */
-    const val MUSIC_WIDTH_FRACTION = 0.3f
+    const val MUSIC_WIDTH_FRACTION = 0.4f
 
     /** The music line's width limit in dp. */
     fun musicMaxWidthDp(screenWidthDp: Float): Float = screenWidthDp * MUSIC_WIDTH_FRACTION

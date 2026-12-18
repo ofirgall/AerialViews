@@ -534,8 +534,7 @@ class DescriptionLayer(
                                 fontSize = size.sp,
                                 shadow = shadow,
                             ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        // Never cut: a long title wraps onto more lines
                     )
                 }
                 if (item.artist.isNotBlank()) {
@@ -549,8 +548,6 @@ class DescriptionLayer(
                                 fontSize = InfoLook.musicArtistSp(size).sp,
                                 shadow = shadow,
                             ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

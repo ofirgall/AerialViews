@@ -205,8 +205,6 @@ private fun NowPlayingInfo(
                 musicLine,
                 modifier = Modifier.padding(top = 4.dp),
                 style = panelText(14, FontWeight.Medium, 0.7f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }

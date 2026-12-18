@@ -55,6 +55,15 @@ internal class SonosClientTest {
     @DisplayName("GetPositionInfo parsing")
     inner class PositionInfo {
         @Test
+        @DisplayName("decodes the title and artist's own escapes, named and numeric")
+        fun `title and artist escapes are decoded`() {
+            val didl = didl(title = "&apos;Si Te Portas Bonito&apos; (Official Audio)", artist = "Tom &amp; Jerry &#39;n&#x27; co")
+            val track = SonosClient.parseTrack(positionInfoEnvelope(didl), ip)
+            assertEquals("'Si Te Portas Bonito' (Official Audio)", track?.title)
+            assertEquals("Tom & Jerry 'n' co", track?.artist)
+        }
+
+        @Test
         @DisplayName("parses title, artist and resolves a relative album art URI against the player")
         fun `full track with relative art uri`() {
             val didl =
