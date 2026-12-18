@@ -19,6 +19,8 @@ sealed interface Preview {
     data class Live(
         val endInsetDp: Float,
         val samples: Boolean,
+        /** The Music category is open: a sample track shows while no speaker plays. */
+        val music: Boolean = false,
     ) : Preview
 
     companion object {

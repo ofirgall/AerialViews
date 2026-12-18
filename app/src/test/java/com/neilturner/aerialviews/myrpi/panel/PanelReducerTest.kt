@@ -522,11 +522,11 @@ class PanelReducerTest {
 
     @Test
     fun `back from a category page goes to the list with that category selected, then the bar with Settings selected, then closes`() {
-        val page = settingsPage(2) // Bottom fade
+        val page = settingsPage(3) // Bottom fade
         assertEquals(PanelPage.SETTINGS_PAGE, page.page)
         val list = page.press(KEY_BACK)
         assertEquals(PanelPage.SETTINGS_LIST, list.state.page)
-        assertEquals(PanelItem.Category(2), list.state.selectedItem)
+        assertEquals(PanelItem.Category(3), list.state.selectedItem)
         val bar = list.state.press(KEY_BACK)
         assertEquals(PanelPage.BAR, bar.state.page)
         assertEquals(PanelSurface.BAR, bar.state.surface)
@@ -573,23 +573,26 @@ class PanelReducerTest {
     }
 
     @Test
-    fun `the list has five categories and Up and Down stop at its ends`() {
-        assertEquals(listOf("Info", "Clock", "Bottom fade", "Timing", "Transition"), AppearanceSettings.categories.map { it.title })
+    fun `the list has six categories and Up and Down stop at its ends`() {
+        assertEquals(
+            listOf("Info", "Clock", "Music", "Bottom fade", "Timing", "Transition"),
+            AppearanceSettings.categories.map { it.title },
+        )
         var s = settingsList()
         // Up from the first category does not go to the bar: it isn't on screen
         assertEquals(PanelItem.Category(0), s.go(KEY_U).selectedItem)
         assertEquals(PanelPage.SETTINGS_LIST, s.go(KEY_U).page)
-        repeat(6) { s = s.go(KEY_D) }
-        assertEquals(PanelItem.Category(4), s.selectedItem)
+        repeat(7) { s = s.go(KEY_D) }
+        assertEquals(PanelItem.Category(5), s.selectedItem)
         s = s.go(KEY_U)
-        assertEquals(PanelItem.Category(3), s.selectedItem)
+        assertEquals(PanelItem.Category(4), s.selectedItem)
     }
 
     @Test
     fun `OK on Transition opens its rows, and Right on Fade out saves the next 50 ms stop`() {
-        val s = settingsPage(4)
+        val s = settingsPage(5)
         assertEquals(PanelPage.SETTINGS_PAGE, s.page)
-        assertEquals(4, s.category)
+        assertEquals(5, s.category)
         assertEquals(
             listOf("Style", "Fade out", "Fade in", "Black pause", "Curve"),
             s.categoryRows.filterIsInstance<AppearanceSettings.Stepped>().map { it.label },
@@ -1127,9 +1130,17 @@ class PanelReducerTest {
     }
 
     @Test
-    fun `sample text shows only on the Info page`() {
+    fun `sample text shows only on the Info page, and a sample track only on the Music page`() {
         assertEquals(Preview.Live(Preview.SIDE_PANEL_DP, samples = true), previewOf(settingsPage(0)))
-        for (i in 1..3) assertEquals(Preview.Live(Preview.SIDE_PANEL_DP, samples = false), previewOf(settingsPage(i)), "category $i")
+        for (i in listOf(
+            1,
+            3,
+            4,
+            5,
+        )) {
+            assertEquals(Preview.Live(Preview.SIDE_PANEL_DP, samples = false), previewOf(settingsPage(i)), "category $i")
+        }
+        assertEquals(Preview.Live(Preview.SIDE_PANEL_DP, samples = false, music = true), previewOf(settingsPage(2)))
         // Back to the list: the samples go
         assertEquals(Preview.Live(Preview.SIDE_PANEL_DP, samples = false), previewOf(settingsPage(0).go(KEY_BACK)))
     }

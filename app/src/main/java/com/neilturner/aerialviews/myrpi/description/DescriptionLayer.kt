@@ -7,18 +7,26 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -26,11 +34,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -54,12 +65,14 @@ import com.neilturner.aerialviews.models.videos.AerialMedia
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceStore
 import com.neilturner.aerialviews.myrpi.appearance.SharedPrefsAppearanceStore
+import com.neilturner.aerialviews.myrpi.music.NowPlaying
 import com.neilturner.aerialviews.myrpi.transition.Transition
 import com.neilturner.aerialviews.myrpi.transition.TransitionPlan
 import com.neilturner.aerialviews.myrpi.transition.TransitionSettings
 import com.neilturner.aerialviews.myrpi.transition.easing
 import com.neilturner.aerialviews.ui.overlays.utils.ClockFormatter
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDateTime
 
 /**
@@ -95,6 +108,9 @@ class DescriptionLayer(
     // Behind the launcher's rows the info and the clock wait for the rows to be gone (see InfoGate)
     private var gateOpen by mutableStateOf(true)
     private var target by mutableStateOf(DescriptionText.EMPTY)
+
+    // What the followed Sonos speaker plays; set by the host for the length of the session
+    private var musicFlow by mutableStateOf<StateFlow<NowPlaying?>?>(null)
 
     /** Counts item changes, so a line can tell "a new item" (swap at once) from "the same item, new text" (fade). */
     private var epoch by mutableIntStateOf(0)
@@ -203,6 +219,11 @@ class DescriptionLayer(
         reloadAppearance()
     }
 
+    /** Where the music line gets what is playing (see SonosFollower); null for none. */
+    fun setMusic(flow: StateFlow<NowPlaying?>?) {
+        musicFlow = flow
+    }
+
     /** Reads every Appearance setting again and draws it straight away. */
     fun reloadAppearance() {
         look = Look.read(store)
@@ -248,11 +269,15 @@ class DescriptionLayer(
             if (!gate) visibility.snapTo(0f) else visibility.animateTo(if (hidden) 0f else 1f, tween(FADE_MILLIS))
         }
 
-        // A clock in a right corner steps aside for the Settings panel; moved in the draw phase only
+        // The clock and the music in a right corner step aside for the Settings panel; moved in the draw phase only
         val density = LocalDensity.current.density
         val shiftPx = remember { Animatable(0f) }
-        val shiftGoal = InfoLook.clockShiftDp(look.clockCorner, live?.endInsetDp ?: 0f) * density
+        val shiftGoal = InfoLook.clockShiftDp("top_right", live?.endInsetDp ?: 0f) * density
         LaunchedEffect(shiftGoal) { shiftPx.animateTo(shiftGoal, tween(SHIFT_MILLIS)) }
+
+        // What plays now; the Music page shows a sample while nothing does
+        val playing = musicFlow?.collectAsState()?.value
+        val music = playing ?: if (live?.music == true) SAMPLE_MUSIC else null
 
         // Timed descriptions: poll once a second, and only touch state when the timed text changed.
         val timed = timedMedia
@@ -287,7 +312,16 @@ class DescriptionLayer(
             }
 
             // Each line fades on its own when switched, and a line that is gone takes no room.
-            val infoWidth = InfoLook.infoMaxWidthDp(screenWidthDp, look.clockCorner, look.clock, live?.endInsetDp ?: 0f).coerceAtLeast(120f)
+            val infoWidth =
+                InfoLook
+                    .infoMaxWidthDp(
+                        screenWidthDp,
+                        look.clockCorner,
+                        look.clock,
+                        live?.endInsetDp ?: 0f,
+                        look.musicCorner,
+                        look.music,
+                    ).coerceAtLeast(120f)
             Column(
                 modifier =
                     Modifier
@@ -370,14 +404,33 @@ class DescriptionLayer(
                 )
             }
 
-            if (look.clock > 0f) {
-                ClockText(
-                    look,
-                    Modifier.align(clockAlignment(look.clockCorner)).graphicsLayer {
-                        alpha = visibility.value * look.clockOpacity
-                        translationX = -shiftPx.value
-                    },
-                )
+            // The clock and the music share a corner by stacking: the clock keeps its edge, the music
+            // sits under it (top) or over it (bottom), so the two never overlap. Neither can meet the info:
+            // that is bottom left, and the info is narrowed for a bottom right corner.
+            for (corner in CORNERS) {
+                val hasClock = look.clock > 0f && look.clockCorner == corner
+                val hasMusic = look.music > 0f && look.musicCorner == corner
+                if (!hasClock && !hasMusic) continue
+                val bottom = corner == "bottom_right"
+                val left = corner == "top_left"
+                Column(
+                    modifier =
+                        Modifier
+                            .align(clockAlignment(corner))
+                            .padding(
+                                start = InfoLook.START_PADDING_DP.dp,
+                                end = InfoLook.END_PADDING_DP.dp,
+                                top = if (bottom) 0.dp else 32.dp,
+                                bottom = if (bottom) 36.dp else 0.dp,
+                            ).graphicsLayer { translationX = if (left) 0f else -shiftPx.value },
+                    horizontalAlignment = if (left) Alignment.Start else Alignment.End,
+                ) {
+                    if (bottom && hasMusic) MusicLine(music, look, screenWidthDp, playing == null) { visibility.value }
+                    if (hasClock) {
+                        ClockText(look, Modifier.graphicsLayer { alpha = visibility.value * look.clockOpacity })
+                    }
+                    if (!bottom && hasMusic) MusicLine(music, look, screenWidthDp, playing == null) { visibility.value }
+                }
             }
         }
     }
@@ -406,16 +459,9 @@ class DescriptionLayer(
             }
         }
         val weight = GeneralPrefs.clockWeight.toIntOrNull()?.coerceIn(100, 900) ?: 300
-        val bottom = look.clockCorner == "bottom_right"
         BasicText(
             ClockFormatter.format(time, pattern),
-            modifier =
-                modifier.padding(
-                    start = InfoLook.START_PADDING_DP.dp,
-                    end = InfoLook.END_PADDING_DP.dp,
-                    top = if (bottom) 0.dp else 32.dp,
-                    bottom = if (bottom) 36.dp else 0.dp,
-                ),
+            modifier = modifier,
             style =
                 TextStyle(
                     color = Color.White,
@@ -426,6 +472,89 @@ class DescriptionLayer(
                 ),
             maxLines = 1,
         )
+    }
+
+    /**
+     * The music line: album art, then the title over the artist (two lines, because a long title and
+     * artist on one line would be cut sooner in the narrow space; each is cut with "..." only when
+     * it really can't fit). A new track, or music starting or stopping, fades out, swaps while
+     * invisible and fades in. Not drawn at all when nothing shows, so it takes no room.
+     */
+    @Composable
+    private fun MusicLine(
+        target: NowPlaying?,
+        look: Look,
+        screenWidthDp: Float,
+        real: Boolean,
+        visibility: () -> Float,
+    ) {
+        val alpha = remember { Animatable(0f) }
+        var shown by remember { mutableStateOf<NowPlaying?>(null) }
+        LaunchedEffect(target) {
+            if (shown != target) {
+                if (alpha.value > 0f) alpha.animateTo(0f, tween(FADE_MILLIS))
+                shown = target
+            }
+            if (target != null) alpha.animateTo(1f, tween(FADE_MILLIS))
+        }
+        val item = shown ?: return
+        val size = look.music
+        val artDp = InfoLook.musicArtDp(size)
+        val font = fontOf(look.infoFont)
+        val shadow = shadowOf(look.infoShadow)
+        Row(
+            modifier =
+                Modifier
+                    .padding(top = MUSIC_GAP_DP.dp, bottom = MUSIC_GAP_DP.dp)
+                    .widthIn(max = InfoLook.musicMaxWidthDp(screenWidthDp).dp)
+                    .graphicsLayer { this.alpha = alpha.value * visibility() * look.musicOpacity },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
+            val bitmap = item.art
+            if (look.musicArt && (bitmap != null || !real)) {
+                val art = Modifier.size(artDp.dp).clip(RoundedCornerShape((artDp / 8f).dp))
+                if (bitmap != null) {
+                    val image = remember(bitmap) { bitmap.asImageBitmap() }
+                    Image(image, null, art, contentScale = ContentScale.Crop)
+                } else {
+                    Box(art.background(Color.White.copy(alpha = 0.25f)))
+                }
+                Spacer(Modifier.width((size * 0.6f).dp))
+            }
+            Column(Modifier.weight(1f, fill = false)) {
+                if (item.title.isNotBlank()) {
+                    BasicText(
+                        item.title,
+                        style =
+                            TextStyle(
+                                color = Color.White,
+                                fontFamily = font,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = size.sp,
+                                shadow = shadow,
+                            ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (item.artist.isNotBlank()) {
+                    BasicText(
+                        item.artist,
+                        style =
+                            TextStyle(
+                                color = Color.White.copy(alpha = 0.78f),
+                                fontFamily = font,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = InfoLook.musicArtistSp(size).sp,
+                                shadow = shadow,
+                            ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 
     private fun shadowOf(choice: String): Shadow? =
@@ -487,6 +616,11 @@ class DescriptionLayer(
         const val FADE_MILLIS = 500
         const val SHIFT_MILLIS = 250
         const val POI_POLL_MILLIS = 1000L
+        const val MUSIC_GAP_DP = 4f
+        val CORNERS = listOf("top_left", "top_right", "bottom_right")
+
+        /** Shown on the Music page while no speaker plays. */
+        val SAMPLE_MUSIC = NowPlaying("Song title", "Artist name", null)
 
         val GOOGLE_SANS =
             FontFamily(

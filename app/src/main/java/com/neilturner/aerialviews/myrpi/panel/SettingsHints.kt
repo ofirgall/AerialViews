@@ -6,6 +6,8 @@ import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
 object SettingsHints {
     const val LIST = "\u25B2\u25BC choose \u00b7 OK open \u00b7 Back close"
     const val PAGE = "\u25C0 \u25B6 change \u00b7 Back done"
+    const val MUSIC_SHOW = "Shows what a Sonos speaker on the network is playing"
+    const val MUSIC_FOUND = "Found automatically; nothing shows while no speaker plays"
     private const val FROM_NEXT = " \u00b7 from the next item"
     private const val FROM_NEXT_CHANGE = " \u00b7 from the next change"
 
@@ -13,6 +15,8 @@ object SettingsHints {
     fun of(state: PanelState): String {
         if (state.page != PanelPage.SETTINGS_PAGE) return LIST
         val setting = state.categoryRows[state.settingsRow]
+        if (setting === AppearanceSettings.MUSIC_SHOW) return MUSIC_SHOW
+        if (setting in AppearanceSettings.musicRows) return MUSIC_FOUND
         val text =
             when {
                 setting === AppearanceSettings.PHOTO_TIME -> {

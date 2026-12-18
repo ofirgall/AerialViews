@@ -36,6 +36,12 @@ object SonosClient {
         val albumArtUri: String,
     )
 
+    /** What GetPositionInfo says: the track's URI (a group follower's is `x-rincon:...`) and its metadata. */
+    data class Position(
+        val trackUri: String,
+        val track: Track?,
+    )
+
     sealed interface ProbeResult {
         data class Unreachable(
             val message: String,
@@ -80,6 +86,13 @@ object SonosClient {
     // Returns null when there is no track metadata available
     fun currentTrack(ip: String): Track? = parseTrack(soapAction(ip, "GetPositionInfo"), ip)
 
+    fun position(ip: String): Position = parsePosition(soapAction(ip, "GetPositionInfo"), ip)
+
+    internal fun parsePosition(
+        xml: String,
+        ip: String,
+    ): Position = Position(extractTag(xml, "TrackURI")?.let(::unescapeXml).orEmpty(), parseTrack(xml, ip))
+
     /**
      * Pure parser for the SOAP `GetTransportInfo` response. Extracted from [transportState] so the
      * parsing contract is unit-testable with a canned response and without network I/O.
@@ -111,8 +124,11 @@ object SonosClient {
         return Track(title = title, artist = artist, albumArtUri = albumArtUri)
     }
 
-    // Downloads and decodes album art, downsampled so its largest side is at most MAX_ALBUM_ART_SIZE
-    fun fetchAlbumArt(uri: String): Bitmap? =
+    // Downloads and decodes album art, downsampled so its largest side is at most [maxSize]
+    fun fetchAlbumArt(
+        uri: String,
+        maxSize: Int = MAX_ALBUM_ART_SIZE,
+    ): Bitmap? =
         try {
             val bytes =
                 client.newCall(Request.Builder().url(uri).build()).execute().use { response ->
@@ -127,7 +143,7 @@ object SonosClient {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             var sampleSize = 1
             val largestSide = maxOf(bounds.outWidth, bounds.outHeight)
-            while (largestSide / sampleSize > MAX_ALBUM_ART_SIZE) sampleSize *= 2
+            while (largestSide / sampleSize > maxSize) sampleSize *= 2
 
             val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)

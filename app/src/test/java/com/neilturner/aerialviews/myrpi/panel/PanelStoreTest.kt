@@ -65,7 +65,7 @@ class PanelStoreTest {
         store.bind(fake, null)
         openAppearance()
         key(KEYCODE_BACK)
-        repeat(3) { key(KEYCODE_DPAD_DOWN) }
+        repeat(4) { key(KEYCODE_DPAD_DOWN) }
         key(KEYCODE_DPAD_CENTER) // Timing
         repeat(
             AppearanceSettings.categories

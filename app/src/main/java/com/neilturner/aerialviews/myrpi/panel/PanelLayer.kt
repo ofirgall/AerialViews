@@ -10,6 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.neilturner.aerialviews.myrpi.description.DescriptionText
 import com.neilturner.aerialviews.myrpi.description.Preview
+import com.neilturner.aerialviews.myrpi.music.NowPlaying
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +36,7 @@ class PanelLayer(
     private val keys: PanelKeyRouter,
 ) {
     private val nowPlaying = MutableStateFlow(DescriptionText.EMPTY)
+    private var music: StateFlow<NowPlaying?> = MutableStateFlow(null)
     private var composeView: ComposeView? = null
     private var root: ViewGroup? = null
     private var job: Job? = null
@@ -42,6 +44,11 @@ class PanelLayer(
     /** What's on screen: the bar shows all of it, Sources its title. Safe to call from any thread. */
     fun setNowPlaying(text: DescriptionText) {
         nowPlaying.value = text
+    }
+
+    /** What a Sonos speaker plays, shown on the bar. Set before the panel first opens. */
+    fun setMusic(flow: StateFlow<NowPlaying?>) {
+        music = flow
     }
 
     /** Called on the main thread when the preview mode changes, e.g. to hide or show the description. */
@@ -115,6 +122,7 @@ class PanelLayer(
                     PanelOverlay(
                         state = store.state,
                         nowPlaying = nowPlaying,
+                        music = music,
                         onClosed = { visibility = View.GONE },
                     )
                 }

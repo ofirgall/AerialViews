@@ -94,4 +94,12 @@ class SettingsHintsTest {
         assertTrue(clock.none { on.dimmed(it) })
         assertFalse(on.dimmed(AppearanceSettings.FADE_HEIGHT))
     }
+
+    @Test
+    fun `music rows say what they do`() {
+        assertEquals("Shows what a Sonos speaker on the network is playing", SettingsHints.of(page("music", 0)))
+        for (row in 1..4) {
+            assertEquals("Found automatically; nothing shows while no speaker plays", SettingsHints.of(page("music", row)), "row $row")
+        }
+    }
 }

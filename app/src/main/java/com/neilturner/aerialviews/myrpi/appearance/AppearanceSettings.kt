@@ -112,6 +112,9 @@ object AppearanceSettings {
     /** Upstream's clock_size default. */
     const val CLOCK_DEFAULT_SP = 18f
 
+    /** The music line's size: the title at this, the artist a little smaller. */
+    const val MUSIC_DEFAULT_SP = 16f
+
     // Info lines
     val TITLE_SIZE = Stepped("description_title_size", "Title", sizes(16, 60), num(TITLE_DEFAULT_SP.toDouble()), Control.SLIDER)
     val TEXT_SIZE = Stepped("description_text_size", "Description", sizes(10, 32), num(DESCRIPTION_DEFAULT_SP.toDouble()), Control.SLIDER)
@@ -138,6 +141,21 @@ object AppearanceSettings {
     val CLOCK_SHADOW = Stepped("clock_overlay_shadow", "Shadow", shadows, "50", Control.SLIDER)
     val CLOCK_FONT = Stepped("clock_overlay_font", "Font", fonts, "google_sans", Control.CHOICE)
     val CLOCK_OPACITY = Stepped("clock_overlay_opacity", "Opacity", opacities, "100", Control.SLIDER)
+
+    // Music (ours): what a Sonos speaker on the network is playing; font and shadow follow the info's
+    val MUSIC_SHOW = Toggle("music_show", "Show music", true)
+    val MUSIC_CORNER =
+        Stepped(
+            "music_corner",
+            "Corner",
+            // No bottom left: that is the info's
+            listOf(Choice("top_left", "Top left"), Choice("top_right", "Top right"), Choice("bottom_right", "Bottom right")),
+            "top_left",
+            Control.CHOICE,
+        )
+    val MUSIC_SIZE = Stepped("music_size", "Size", sizes(10, 32), num(MUSIC_DEFAULT_SP.toDouble()), Control.SLIDER)
+    val MUSIC_ART = Toggle("music_art", "Album art", true)
+    val MUSIC_OPACITY = Stepped("music_opacity", "Opacity", opacities, "100", Control.SLIDER)
 
     // Bottom fade (ours; upstream's bottom gradient stays off)
     val FADE_STRENGTH =
@@ -197,6 +215,9 @@ object AppearanceSettings {
     /** The last row of the Transition page: shows the next item, to try the settings live. */
     val TRY_IT = Action("try_it", "Try it", "Next item", "OK shows the next item with these settings")
 
+    /** Every row of the Music page. */
+    val musicRows: List<Any> get() = listOf(MUSIC_SHOW, MUSIC_CORNER, MUSIC_SIZE, MUSIC_ART, MUSIC_OPACITY)
+
     /** One page of the Settings panel: at most [MAX_ROWS] rows, so a page never has to scroll. [settings] are [Stepped], [Toggle] or [Action]. */
     data class Category(
         val id: String,
@@ -215,6 +236,7 @@ object AppearanceSettings {
         listOf(
             Category("info", "Info", listOf(TITLE_SIZE, TEXT_SIZE, SOURCE_SIZE, SCENE_SIZE, INFO_SHADOW, INFO_FONT, INFO_OPACITY)),
             Category("clock", "Clock", listOf(CLOCK_SIZE, CLOCK_CORNER, CLOCK_FORMAT, CLOCK_SHADOW, CLOCK_FONT, CLOCK_OPACITY)),
+            Category("music", "Music", musicRows),
             Category("fade", "Bottom fade", listOf(FADE_STRENGTH, FADE_HEIGHT)),
             Category("timing", "Timing", listOf(PHOTO_TIME, VIDEO_LIMIT, LOOP_VIDEO)),
             Category("transition", "Transition", listOf(TRANSITION_STYLE, FADE_OUT, FADE_IN, BLACK_PAUSE, TRANSITION_CURVE, TRY_IT)),
@@ -246,6 +268,16 @@ object AppearanceSettings {
                     "Off"
                 } else {
                     "${label(CLOCK_SIZE)} \u00b7 ${label(CLOCK_CORNER)} \u00b7 ${label(CLOCK_FORMAT)}"
+                }
+            }
+
+            "music" -> {
+                if (!toggled(MUSIC_SHOW) ||
+                    stepped(MUSIC_SIZE) == "off"
+                ) {
+                    "Off"
+                } else {
+                    "On \u00b7 ${label(MUSIC_CORNER)} \u00b7 ${label(MUSIC_SIZE)}"
                 }
             }
 

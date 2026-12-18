@@ -107,6 +107,8 @@ class AppearanceSettingsTest {
             AppearanceSettings.CLOCK_SIZE,
             AppearanceSettings.CLOCK_SHADOW,
             AppearanceSettings.CLOCK_OPACITY,
+            AppearanceSettings.MUSIC_SIZE,
+            AppearanceSettings.MUSIC_OPACITY,
             AppearanceSettings.FADE_STRENGTH,
             AppearanceSettings.FADE_HEIGHT,
             AppearanceSettings.PHOTO_TIME,
@@ -124,6 +126,7 @@ class AppearanceSettingsTest {
             AppearanceSettings.CLOCK_FONT,
             AppearanceSettings.CLOCK_FORMAT,
             AppearanceSettings.CLOCK_CORNER,
+            AppearanceSettings.MUSIC_CORNER,
         )
 
     @Test
@@ -199,8 +202,11 @@ class AppearanceSettingsTest {
     }
 
     @Test
-    fun `the five categories each fit a page of seven rows`() {
-        assertEquals(listOf("Info", "Clock", "Bottom fade", "Timing", "Transition"), AppearanceSettings.categories.map { it.title })
+    fun `the six categories each fit a page of seven rows`() {
+        assertEquals(
+            listOf("Info", "Clock", "Music", "Bottom fade", "Timing", "Transition"),
+            AppearanceSettings.categories.map { it.title },
+        )
         for (c in AppearanceSettings.categories) assertTrue(c.settings.size in 1..7, c.id)
         assertEquals(
             listOf(
@@ -216,7 +222,7 @@ class AppearanceSettingsTest {
         )
         assertEquals(
             listOf(AppearanceSettings.PHOTO_TIME, AppearanceSettings.VIDEO_LIMIT, AppearanceSettings.LOOP_VIDEO),
-            AppearanceSettings.categories[3].settings,
+            AppearanceSettings.categories[4].settings,
         )
         assertEquals(
             listOf(
@@ -227,7 +233,7 @@ class AppearanceSettingsTest {
                 AppearanceSettings.TRANSITION_CURVE,
                 AppearanceSettings.TRY_IT,
             ),
-            AppearanceSettings.categories[4].settings,
+            AppearanceSettings.categories[5].settings,
         )
     }
 
@@ -291,7 +297,7 @@ class AppearanceSettingsTest {
 
     @Test
     fun `the allow-list takes the Transition keys with their stops only`() {
-        for (s in AppearanceSettings.categories[4].settings.filterIsInstance<AppearanceSettings.Stepped>()) {
+        for (s in AppearanceSettings.categories[5].settings.filterIsInstance<AppearanceSettings.Stepped>()) {
             val setting = SettingsAllowList.byKey.getValue(s.key)
             for (v in s.values) assertNull(setting.check(v), "${s.key}=$v")
             assertNotNull(setting.check("bogus"), s.key)
@@ -306,10 +312,11 @@ class AppearanceSettingsTest {
         id: String,
         values: Map<String, String> = emptyMap(),
         loop: Boolean = false,
+        toggles: Map<String, Boolean> = emptyMap(),
     ) = AppearanceSettings.summary(
         AppearanceSettings.categories.first { it.id == id },
         { values[it.key] ?: it.default },
-        { loop },
+        { toggles[it.key] ?: if (it.key == "loop_until_skipped") loop else it.default },
     )
 
     @Test
@@ -444,5 +451,74 @@ class AppearanceSettingsTest {
     fun `the number format has no trailing zero`() {
         assertEquals("34", AppearanceSettings.num(34.0))
         assertEquals("34.5", AppearanceSettings.num(34.5))
+    }
+
+    @Test
+    fun `the Music rows, keys and defaults`() {
+        val rows = AppearanceSettings.categories.first { it.id == "music" }.settings
+        assertEquals(
+            listOf("music_show", "music_corner", "music_size", "music_art", "music_opacity"),
+            rows.map { (it as? AppearanceSettings.Stepped)?.key ?: (it as AppearanceSettings.Toggle).key },
+        )
+        assertEquals(true, AppearanceSettings.MUSIC_SHOW.default)
+        assertEquals(true, AppearanceSettings.MUSIC_ART.default)
+        assertEquals("top_left", AppearanceSettings.MUSIC_CORNER.default)
+        assertEquals("16", AppearanceSettings.MUSIC_SIZE.default)
+        assertEquals("100", AppearanceSettings.MUSIC_OPACITY.default)
+    }
+
+    @Test
+    fun `the music corner never offers the info's bottom left`() {
+        assertEquals(listOf("top_left", "top_right", "bottom_right"), AppearanceSettings.MUSIC_CORNER.choices.map { it.value })
+    }
+
+    @Test
+    fun `music size stops are Off then half sp from 10 to 32, and opacity 40 to 100 by 5`() {
+        val sizes = AppearanceSettings.MUSIC_SIZE.choices
+        assertEquals(listOf("off", "10", "10.5"), sizes.take(3).map { it.value })
+        assertEquals("32", sizes.last().value)
+        assertEquals("16 sp", AppearanceSettings.MUSIC_SIZE.label("16"))
+        assertEquals("Off", AppearanceSettings.MUSIC_SIZE.label("off"))
+        assertEquals(46, sizes.size)
+        assertEquals(
+            listOf("40", "45"),
+            AppearanceSettings.MUSIC_OPACITY.choices
+                .take(2)
+                .map { it.value },
+        )
+        assertEquals(
+            "100",
+            AppearanceSettings.MUSIC_OPACITY.choices
+                .last()
+                .value,
+        )
+    }
+
+    @Test
+    fun `the Music summary`() {
+        assertEquals("On \u00b7 Top left \u00b7 16 sp", summary("music"))
+        assertEquals(
+            "On \u00b7 Bottom right \u00b7 22.5 sp",
+            summary("music", mapOf("music_corner" to "bottom_right", "music_size" to "22.5")),
+        )
+        assertEquals("Off", summary("music", mapOf("music_size" to "off")))
+        assertEquals("Off", summary("music", toggles = mapOf("music_show" to false)))
+    }
+
+    @Test
+    fun `the Music keys are on the ADB allow-list with their values`() {
+        for (k in listOf(
+            "music_corner",
+            "music_size",
+            "music_opacity",
+        )) {
+            assertEquals(Kind.STRING, SettingsAllowList.byKey.getValue(k).kind, k)
+        }
+        for (k in listOf("music_show", "music_art")) assertEquals(Kind.BOOL, SettingsAllowList.byKey.getValue(k).kind, k)
+        val corner = SettingsAllowList.byKey.getValue("music_corner")
+        assertNull(corner.check("top_right"))
+        assertTrue(corner.check("bottom_left") != null)
+        assertNull(SettingsAllowList.byKey.getValue("music_size").check("off"))
+        assertTrue(SettingsAllowList.byKey.getValue("music_size").check("9") != null)
     }
 }

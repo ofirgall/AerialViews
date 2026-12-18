@@ -15,6 +15,8 @@ import com.neilturner.aerialviews.myrpi.description.DescriptionModel
 import com.neilturner.aerialviews.myrpi.description.Preview
 import com.neilturner.aerialviews.myrpi.mix.KotprefMixStore
 import com.neilturner.aerialviews.myrpi.mix.MixPrefs
+import com.neilturner.aerialviews.myrpi.music.MusicSession
+import com.neilturner.aerialviews.myrpi.music.SonosFollower
 import com.neilturner.aerialviews.myrpi.panel.PanelKeyRouter
 import com.neilturner.aerialviews.myrpi.panel.PanelLayer
 import com.neilturner.aerialviews.myrpi.panel.PanelStore
@@ -40,6 +42,7 @@ class TestActivity : AppCompatActivity() {
         PanelStore(MixPrefs(KotprefMixStore).initialState())
     private val panelKeys = PanelKeyRouter(panelStore)
     private val panelLayer = PanelLayer(panelStore, panelKeys)
+    private var music: SonosFollower? = null
     private var startedAt = 0L
     private var relaunchedToWake = false
 
@@ -107,6 +110,7 @@ class TestActivity : AppCompatActivity() {
         // So only stop if on phone or tablet
         if (!DeviceHelper.isTV(this) && this::screenController.isInitialized) {
             screenController.stop()
+            music?.stop()
             finishWithResult()
         }
     }
@@ -115,6 +119,7 @@ class TestActivity : AppCompatActivity() {
         super.onDestroy()
         if (this::screenController.isInitialized) {
             screenController.stop()
+            music?.stop()
         }
     }
 
@@ -136,6 +141,8 @@ class TestActivity : AppCompatActivity() {
         screenController.attachPanelStore(panelStore)
         (screenController.view as? ViewGroup)?.let { panelLayer.install(this, it) }
         screenController.onMediaLoaded = { panelLayer.setNowPlaying(DescriptionModel.describe(it)) }
+        music?.stop()
+        music = MusicSession.start(this, panelLayer, screenController.descriptionLayer)
         panelLayer.onPreviewChanged = { p ->
             screenController.descriptionLayer?.setPreview(p)
             screenController.holdItem(p is Preview.Live)
@@ -180,6 +187,7 @@ class TestActivity : AppCompatActivity() {
         window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (this::screenController.isInitialized && DeviceHelper.isTV(this)) {
             screenController.stop()
+            music?.stop()
             finishAndRemoveTask()
         }
     }

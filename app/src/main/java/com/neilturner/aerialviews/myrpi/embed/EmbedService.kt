@@ -26,6 +26,8 @@ import com.neilturner.aerialviews.myrpi.description.DescriptionModel
 import com.neilturner.aerialviews.myrpi.description.Preview
 import com.neilturner.aerialviews.myrpi.mix.KotprefMixStore
 import com.neilturner.aerialviews.myrpi.mix.MixPrefs
+import com.neilturner.aerialviews.myrpi.music.MusicSession
+import com.neilturner.aerialviews.myrpi.music.SonosFollower
 import com.neilturner.aerialviews.myrpi.panel.PanelKeyRouter
 import com.neilturner.aerialviews.myrpi.panel.PanelLayer
 import com.neilturner.aerialviews.myrpi.panel.PanelStore
@@ -82,6 +84,7 @@ class EmbedService : Service() {
         private var host: SurfaceControlViewHost? = null
         private var controller: ScreenController? = null
         private var panelLayer: PanelLayer? = null
+        private var music: SonosFollower? = null
         private var keys: ModeKeys? = null
         private var gate: InfoGate? = null
         private var released = false
@@ -137,6 +140,7 @@ class EmbedService : Service() {
             newController.attachPanelStore(store)
             (view as? ViewGroup)?.let { layer.install(owner, it) }
             newController.onMediaLoaded = { layer.setNowPlaying(DescriptionModel.describe(it)) }
+            music = MusicSession.start(themed, layer, newController.descriptionLayer)
             layer.onPreviewChanged = { p ->
                 newController.descriptionLayer?.setPreview(p)
                 newController.holdItem(p is Preview.Live)
@@ -179,6 +183,8 @@ class EmbedService : Service() {
             released = true
             runCatching { hostToken.unlinkToDeath(death, 0) }
             runCatching { root?.removeOnAttachStateChangeListener(rootListener) }
+            runCatching { music?.stop() }.onFailure { Log.w(TAG, "music stop failed", it) }
+            music = null
             runCatching { panelLayer?.uninstall() }.onFailure { Log.w(TAG, "panel uninstall failed", it) }
             // Kept for coming back: the picture now, and where to carry on (or the point this session never got past)
             runCatching {

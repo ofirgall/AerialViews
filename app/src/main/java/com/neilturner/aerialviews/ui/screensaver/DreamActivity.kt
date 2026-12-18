@@ -19,6 +19,8 @@ import com.neilturner.aerialviews.myrpi.description.DescriptionModel
 import com.neilturner.aerialviews.myrpi.description.Preview
 import com.neilturner.aerialviews.myrpi.mix.KotprefMixStore
 import com.neilturner.aerialviews.myrpi.mix.MixPrefs
+import com.neilturner.aerialviews.myrpi.music.MusicSession
+import com.neilturner.aerialviews.myrpi.music.SonosFollower
 import com.neilturner.aerialviews.myrpi.panel.PanelKeyRouter
 import com.neilturner.aerialviews.myrpi.panel.PanelLayer
 import com.neilturner.aerialviews.myrpi.panel.PanelStore
@@ -55,6 +57,7 @@ class DreamActivity :
         PanelStore(MixPrefs(KotprefMixStore).initialState())
     private val panelKeys = PanelKeyRouter(panelStore)
     private val panelLayer = PanelLayer(panelStore, panelKeys)
+    private var music: SonosFollower? = null
 
     // Compose needs a LifecycleOwner and SavedStateRegistryOwner above the ComposeView, and a
     // DreamService provides neither. TestActivity gets both from AppCompatActivity.
@@ -95,6 +98,7 @@ class DreamActivity :
         if (this::screenController.isInitialized) {
             Timber.d("onAttachedToWindow called again with an active screenController — releasing it first")
             screenController.stop()
+            music?.stop()
         }
 
         // Start playback, etc
@@ -110,6 +114,8 @@ class DreamActivity :
         DreamTiming.mark("dream.contentView")
         (screenController.view as? ViewGroup)?.let { panelLayer.install(this, it) }
         screenController.onMediaLoaded = { panelLayer.setNowPlaying(DescriptionModel.describe(it)) }
+        music?.stop()
+        music = MusicSession.start(this, panelLayer, screenController.descriptionLayer)
         panelLayer.onPreviewChanged = { p ->
             screenController.descriptionLayer?.setPreview(p)
             screenController.holdItem(p is Preview.Live)
@@ -240,6 +246,7 @@ class DreamActivity :
         // Stop playback, animations, etc
         if (this::screenController.isInitialized) {
             screenController.stop()
+            music?.stop()
         }
         // Guarded because a dream that never reached onDreamingStarted() has nothing to pause,
         // and LifecycleRegistry rejects events that would move the state backwards.
@@ -255,6 +262,7 @@ class DreamActivity :
         panelLayer.uninstall()
         if (this::screenController.isInitialized) {
             screenController.stop()
+            music?.stop()
         }
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED)) {
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)

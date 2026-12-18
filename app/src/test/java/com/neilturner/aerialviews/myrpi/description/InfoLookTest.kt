@@ -204,4 +204,72 @@ class InfoLookTest {
         assertEquals(0f, InfoLook.clockShiftDp("top_left", 320f), 0f)
         assertEquals(0f, InfoLook.clockShiftDp("top_right", 0f), 0f)
     }
+
+    @Test
+    fun `the info is narrowed for music in the bottom right, and not for the other corners`() {
+        val screen = 960f
+        val normal = screen * 0.6f
+        assertEquals(normal, InfoLook.infoMaxWidthDp(screen, "top_right", 18f, 0f, "top_left", 16f))
+        assertEquals(normal, InfoLook.infoMaxWidthDp(screen, "top_right", 18f, 0f, "top_right", 16f))
+        assertEquals(normal, InfoLook.infoMaxWidthDp(screen, "top_right", 18f, 0f, "bottom_right", 0f))
+        val narrowed = InfoLook.infoMaxWidthDp(screen, "top_right", 18f, 0f, "bottom_right", 16f)
+        assertTrue(narrowed < normal)
+        // The info's right edge stays left of the music's left edge
+        assertTrue(InfoLook.START_PADDING_DP + narrowed < screen - InfoLook.END_PADDING_DP - InfoLook.musicMaxWidthDp(screen))
+        // A bigger inset (Settings open) narrows it further
+        assertTrue(InfoLook.infoMaxWidthDp(screen, "top_right", 18f, 320f, "bottom_right", 16f) < narrowed)
+    }
+
+    @Test
+    fun `the clock and the music both in the bottom right leave room for the wider`() {
+        val screen = 960f
+        val both = InfoLook.infoMaxWidthDp(screen, "bottom_right", 18f, 0f, "bottom_right", 16f)
+        assertEquals(
+            both,
+            minOf(
+                InfoLook.infoMaxWidthDp(screen, "bottom_right", 18f),
+                InfoLook.infoMaxWidthDp(screen, "top_left", 0f, 0f, "bottom_right", 16f),
+            ),
+        )
+    }
+
+    @Test
+    fun `music art grows with the text and the artist is smaller`() {
+        assertEquals(40f, InfoLook.musicArtDp(16f))
+        assertEquals(12.8f, InfoLook.musicArtistSp(16f), 0.001f)
+    }
+
+    @Test
+    fun `music is off by the toggle or by size Off`() {
+        val store = FakeStore()
+        assertEquals(16f, Look.read(store).music)
+        store.toggles["music_show"] = false
+        assertEquals(0f, Look.read(store).music)
+        store.toggles["music_show"] = true
+        store.values["music_size"] = "off"
+        assertEquals(0f, Look.read(store).music)
+    }
+
+    private class FakeStore : com.neilturner.aerialviews.myrpi.appearance.AppearanceStore {
+        val values = mutableMapOf<String, String>()
+        val toggles = mutableMapOf<String, Boolean>()
+
+        override fun get(setting: AppearanceSettings.Stepped) = values[setting.key] ?: setting.default
+
+        override fun set(
+            setting: AppearanceSettings.Stepped,
+            value: String,
+        ) {
+            values[setting.key] = value
+        }
+
+        override fun get(setting: AppearanceSettings.Toggle) = toggles[setting.key] ?: setting.default
+
+        override fun set(
+            setting: AppearanceSettings.Toggle,
+            value: Boolean,
+        ) {
+            toggles[setting.key] = value
+        }
+    }
 }

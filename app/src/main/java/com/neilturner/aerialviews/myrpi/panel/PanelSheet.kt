@@ -54,6 +54,7 @@ import com.neilturner.aerialviews.R
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
 import com.neilturner.aerialviews.myrpi.description.DescriptionText
 import com.neilturner.aerialviews.myrpi.description.InfoLook
+import com.neilturner.aerialviews.myrpi.music.NowPlaying
 import com.neilturner.aerialviews.myrpi.photos.PiPhotoSources
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -87,6 +88,7 @@ private val CARD_WIDTH = 200.dp
 fun PanelOverlay(
     state: StateFlow<PanelState>,
     nowPlaying: StateFlow<DescriptionText>,
+    music: StateFlow<NowPlaying?>,
     onClosed: () -> Unit,
 ) {
     val wanted by remember(state) {
@@ -104,7 +106,7 @@ fun PanelOverlay(
             Box(
                 Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = bar.fraction.value * size.height },
             ) {
-                PanelBar(state, nowPlaying)
+                PanelBar(state, nowPlaying, music)
             }
         }
         if (side.shown) {
@@ -168,8 +170,12 @@ internal fun StateFlow<PanelState>.collectDrawn(): State<PanelState> {
 
 /** The bar's info block: title, description, then source and scene on one line. Empty parts take no room. */
 @Composable
-private fun NowPlayingInfo(text: DescriptionText) {
-    if (text.isEmpty) return
+private fun NowPlayingInfo(
+    text: DescriptionText,
+    music: NowPlaying?,
+) {
+    val musicLine = music?.barLine
+    if (text.isEmpty && musicLine == null) return
     Column(Modifier.widthIn(max = 640.dp).padding(bottom = 16.dp)) {
         if (text.title.isNotEmpty()) {
             Text(text.title, style = panelText(26, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -193,6 +199,16 @@ private fun NowPlayingInfo(text: DescriptionText) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        // What a Sonos speaker plays, under the source and scene
+        if (musicLine != null) {
+            Text(
+                musicLine,
+                modifier = Modifier.padding(top = 4.dp),
+                style = panelText(14, FontWeight.Medium, 0.7f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -200,16 +216,19 @@ private fun NowPlayingInfo(text: DescriptionText) {
 private fun PanelBar(
     stateFlow: StateFlow<PanelState>,
     nowPlayingFlow: StateFlow<DescriptionText>,
+    musicFlow: StateFlow<NowPlaying?>,
 ) {
     val state by stateFlow.collectDrawn()
     val nowPlaying by nowPlayingFlow.collectAsState()
-    PanelSheetContent(state, nowPlaying)
+    val music by musicFlow.collectAsState()
+    PanelSheetContent(state, nowPlaying, music)
 }
 
 @Composable
 internal fun PanelSheetContent(
     state: PanelState,
     nowPlaying: DescriptionText,
+    music: NowPlaying? = null,
 ) {
     val sel = state.selection
     Column(
@@ -232,7 +251,7 @@ internal fun PanelSheetContent(
         // On the bar, everything about what's playing sits above the buttons: the title, the
         // description and the source and scene, whatever lines are hidden on the playback itself
         val onBar = state.page != PanelPage.SOURCES
-        if (onBar) NowPlayingInfo(nowPlaying)
+        if (onBar) NowPlayingInfo(nowPlaying, music)
         // Top line: the buttons, and on Sources what's playing beside them
         Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(

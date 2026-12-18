@@ -19,9 +19,17 @@ data class Look(
     val clockShadow: String,
     val clockFont: String,
     val clockOpacity: Float,
+    val musicShow: Boolean,
+    val musicCorner: String,
+    val musicSize: Float,
+    val musicArt: Boolean,
+    val musicOpacity: Float,
     val fadeStrength: String,
     val fadeHeight: String,
 ) {
+    /** The music line's size, or 0 when it is switched off (by the toggle or by Off). */
+    val music: Float get() = if (musicShow) musicSize else 0f
+
     companion object {
         fun read(store: AppearanceStore): Look =
             Look(
@@ -38,6 +46,11 @@ data class Look(
                 clockShadow = store.get(AppearanceSettings.CLOCK_SHADOW),
                 clockFont = store.get(AppearanceSettings.CLOCK_FONT),
                 clockOpacity = InfoLook.opacity(store.get(AppearanceSettings.CLOCK_OPACITY)),
+                musicShow = store.get(AppearanceSettings.MUSIC_SHOW),
+                musicCorner = store.get(AppearanceSettings.MUSIC_CORNER),
+                musicSize = InfoLook.sizeSp(store.get(AppearanceSettings.MUSIC_SIZE)),
+                musicArt = store.get(AppearanceSettings.MUSIC_ART),
+                musicOpacity = InfoLook.opacity(store.get(AppearanceSettings.MUSIC_OPACITY)),
                 fadeStrength = store.get(AppearanceSettings.FADE_STRENGTH),
                 fadeHeight = store.get(AppearanceSettings.FADE_HEIGHT),
             )
@@ -139,22 +152,40 @@ object InfoLook {
     /** Rough width of the clock's text ("10:45 PM") at [sizeSp]. */
     fun clockWidthDp(sizeSp: Float): Float = sizeSp * 5.2f
 
+    /** Most of the screen's width the music line may take. */
+    const val MUSIC_WIDTH_FRACTION = 0.3f
+
+    /** The music line's width limit in dp. */
+    fun musicMaxWidthDp(screenWidthDp: Float): Float = screenWidthDp * MUSIC_WIDTH_FRACTION
+
+    /** Album art's side in dp: 40 at the default 16 sp, growing with the text. */
+    fun musicArtDp(sizeSp: Float): Float = sizeSp * 2.5f
+
+    /** The artist's size under the title. */
+    fun musicArtistSp(sizeSp: Float): Float = sizeSp * 0.8f
+
     /**
-     * Width the info may take. Normally 60% of the screen; with the clock in the bottom right corner
-     * it is narrowed so the two never meet. Top corners can't meet the info, which sits at the bottom.
-     * While the Settings panel previews, that clock has moved left by [endInsetDp], so it is the
-     * screen minus the inset that the info shares with it.
+     * Width the info may take. Normally 60% of the screen; with the clock or the music in the bottom
+     * right corner it is narrowed so they never meet (the music is counted at its widest, playing or
+     * not, so the info doesn't jump). Top corners can't meet the info, which sits at the bottom.
+     * While the Settings panel previews, a right-corner item has moved left by [endInsetDp], so it is
+     * the screen minus the inset that the info shares with it.
      */
     fun infoMaxWidthDp(
         screenWidthDp: Float,
         clockCorner: String,
         clockSp: Float,
         endInsetDp: Float = 0f,
+        musicCorner: String = "",
+        musicSp: Float = 0f,
     ): Float {
         val normal = screenWidthDp * INFO_WIDTH_FRACTION
-        if (clockSp <= 0f || clockCorner != "bottom_right") return normal
-        val clockStart = screenWidthDp - endInsetDp - END_PADDING_DP - clockWidthDp(clockSp)
-        return minOf(normal, clockStart - CLOCK_GAP_DP - START_PADDING_DP)
+        val right = screenWidthDp - endInsetDp - END_PADDING_DP
+        var start = right
+        if (clockSp > 0f && clockCorner == "bottom_right") start = minOf(start, right - clockWidthDp(clockSp))
+        if (musicSp > 0f && musicCorner == "bottom_right") start = minOf(start, right - musicMaxWidthDp(screenWidthDp))
+        if (start == right) return normal
+        return minOf(normal, start - CLOCK_GAP_DP - START_PADDING_DP)
     }
 
     const val SAMPLE_TITLE = "Title"
