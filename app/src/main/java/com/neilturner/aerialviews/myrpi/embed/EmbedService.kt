@@ -136,7 +136,7 @@ class EmbedService : Service() {
             newController.launcherStartsScreensaver = true
             newController.attachPanelStore(store)
             (view as? ViewGroup)?.let { layer.install(owner, it) }
-            newController.onMediaLoaded = { layer.setNowPlaying(DescriptionModel.describe(it).title) }
+            newController.onMediaLoaded = { layer.setNowPlaying(DescriptionModel.describe(it)) }
             layer.onPreviewChanged = { p ->
                 newController.descriptionLayer?.setPreview(p)
                 newController.holdItem(p is Preview.Live)

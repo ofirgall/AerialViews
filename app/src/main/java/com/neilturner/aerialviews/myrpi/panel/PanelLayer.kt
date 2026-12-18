@@ -8,6 +8,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.neilturner.aerialviews.myrpi.description.DescriptionText
 import com.neilturner.aerialviews.myrpi.description.Preview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -33,17 +34,15 @@ class PanelLayer(
     private val store: PanelStore,
     private val keys: PanelKeyRouter,
 ) {
-    private val nowPlaying = MutableStateFlow("")
+    private val nowPlaying = MutableStateFlow(DescriptionText.EMPTY)
     private var composeView: ComposeView? = null
     private var root: ViewGroup? = null
     private var job: Job? = null
 
-    /** The title shown at the left of the top line. Safe to call from any thread. */
-    fun setNowPlaying(title: String) {
-        nowPlaying.value = title
+    /** What's on screen: the bar shows all of it, Sources its title. Safe to call from any thread. */
+    fun setNowPlaying(text: DescriptionText) {
+        nowPlaying.value = text
     }
-
-    val nowPlayingTitle: StateFlow<String> get() = nowPlaying
 
     /** Called on the main thread when the preview mode changes, e.g. to hide or show the description. */
     var onPreviewChanged: ((Preview) -> Unit)? = null

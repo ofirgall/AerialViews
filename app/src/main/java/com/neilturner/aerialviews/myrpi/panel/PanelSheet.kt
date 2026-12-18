@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.neilturner.aerialviews.R
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
+import com.neilturner.aerialviews.myrpi.description.DescriptionText
+import com.neilturner.aerialviews.myrpi.description.InfoLook
 import com.neilturner.aerialviews.myrpi.photos.PiPhotoSources
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -83,7 +86,7 @@ private val CARD_WIDTH = 200.dp
 @Composable
 fun PanelOverlay(
     state: StateFlow<PanelState>,
-    nowPlaying: StateFlow<String>,
+    nowPlaying: StateFlow<DescriptionText>,
     onClosed: () -> Unit,
 ) {
     val wanted by remember(state) {
@@ -163,10 +166,40 @@ internal fun StateFlow<PanelState>.collectDrawn(): State<PanelState> {
     }.collectAsState(flow.value)
 }
 
+/** The bar's info block: title, description, then source and scene on one line. Empty parts take no room. */
+@Composable
+private fun NowPlayingInfo(text: DescriptionText) {
+    if (text.isEmpty) return
+    Column(Modifier.widthIn(max = 640.dp).padding(bottom = 16.dp)) {
+        if (text.title.isNotEmpty()) {
+            Text(text.title, style = panelText(26, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (text.description.isNotEmpty()) {
+            Text(
+                text.description,
+                modifier = Modifier.padding(top = 4.dp),
+                style = panelText(16, FontWeight.Normal, 0.88f),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val sourceLine = listOf(text.source, text.scene).filter { it.isNotEmpty() }.joinToString(InfoLook.SEPARATOR)
+        if (sourceLine.isNotEmpty()) {
+            Text(
+                sourceLine,
+                modifier = Modifier.padding(top = 6.dp),
+                style = panelText(13, FontWeight.Medium, 0.7f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 @Composable
 private fun PanelBar(
     stateFlow: StateFlow<PanelState>,
-    nowPlayingFlow: StateFlow<String>,
+    nowPlayingFlow: StateFlow<DescriptionText>,
 ) {
     val state by stateFlow.collectDrawn()
     val nowPlaying by nowPlayingFlow.collectAsState()
@@ -176,7 +209,7 @@ private fun PanelBar(
 @Composable
 internal fun PanelSheetContent(
     state: PanelState,
-    nowPlaying: String,
+    nowPlaying: DescriptionText,
 ) {
     val sel = state.selection
     Column(
@@ -196,10 +229,14 @@ internal fun PanelSheetContent(
             ).padding(start = 48.dp, end = 48.dp, top = 40.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.Bottom,
     ) {
-        // Top line: what's playing, and the buttons
+        // On the bar, everything about what's playing sits above the buttons: the title, the
+        // description and the source and scene, whatever lines are hidden on the playback itself
+        val onBar = state.page != PanelPage.SOURCES
+        if (onBar) NowPlayingInfo(nowPlaying)
+        // Top line: the buttons, and on Sources what's playing beside them
         Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = nowPlaying,
+                text = if (onBar) "" else nowPlaying.title,
                 modifier = Modifier.weight(1f).padding(end = 24.dp),
                 style = panelText(18, FontWeight.SemiBold),
                 maxLines = 1,
@@ -523,7 +560,13 @@ private fun PanelPreview() {
                         ),
                     message = PanelState.MSG_ONE_SOURCE,
                 ),
-            nowPlaying = "Liwa Oasis, United Arab Emirates",
+            nowPlaying =
+                DescriptionText(
+                    title = "Liwa Oasis, United Arab Emirates",
+                    description = "Rolling dunes at the edge of the Empty Quarter",
+                    source = "Apple",
+                    scene = "Aerial",
+                ),
         )
     }
 }

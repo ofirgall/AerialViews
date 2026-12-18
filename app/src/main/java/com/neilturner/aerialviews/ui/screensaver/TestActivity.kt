@@ -135,7 +135,7 @@ class TestActivity : AppCompatActivity() {
         setContentView(screenController.view)
         screenController.attachPanelStore(panelStore)
         (screenController.view as? ViewGroup)?.let { panelLayer.install(this, it) }
-        screenController.onMediaLoaded = { panelLayer.setNowPlaying(DescriptionModel.describe(it).title) }
+        screenController.onMediaLoaded = { panelLayer.setNowPlaying(DescriptionModel.describe(it)) }
         panelLayer.onPreviewChanged = { p ->
             screenController.descriptionLayer?.setPreview(p)
             screenController.holdItem(p is Preview.Live)
