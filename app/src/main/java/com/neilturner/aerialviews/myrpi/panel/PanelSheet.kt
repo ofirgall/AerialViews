@@ -301,7 +301,7 @@ internal fun PanelSheetContent(
             PanelPage.SOURCES -> SourcesPage(state)
 
             // Settings is the side panel; the bar is sliding out
-            PanelPage.SETTINGS_LIST, PanelPage.SETTINGS_PAGE -> Unit
+            PanelPage.SETTINGS_LIST, PanelPage.SETTINGS_PAGE, PanelPage.FILTERS -> Unit
         }
 
         // A fixed-height line, so a message appearing doesn't move the rows
@@ -331,6 +331,7 @@ private fun SourcesPage(state: PanelState) {
                 selected = sel.row == PanelLayout.ROW_SCENES && sel.col == i,
             )
         }
+        FiltersButton(selected = sel.row == PanelLayout.ROW_SCENES && sel.col == PanelLayout.COL_FILTERS)
     }
 }
 
@@ -510,6 +511,26 @@ private fun SceneChip(
 
                 MixFilters.ChipState.OFF -> Unit
             }
+        }
+    }
+}
+
+/** The last item of the chip row: a pill like the chips, with a "›" to say it opens a page. */
+@Composable
+private fun FiltersButton(selected: Boolean) {
+    Selectable(
+        selected = selected,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.height(40.dp),
+        fill = OffFill,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp).fillMaxHeight(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Text("Advanced filters", style = panelText(15, FontWeight.Medium), maxLines = 1)
+            Text("\u203A", style = panelText(18, FontWeight.Medium), maxLines = 1)
         }
     }
 }

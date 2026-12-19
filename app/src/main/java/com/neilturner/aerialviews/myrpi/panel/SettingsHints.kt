@@ -15,6 +15,7 @@ object SettingsHints {
 
     /** On the list the keys; on a page the keys, except on a Timing row, which says what it does. */
     fun of(state: PanelState): String {
+        if (state.page == PanelPage.FILTERS) return FILTERS
         if (state.page != PanelPage.SETTINGS_PAGE) return LIST
         val setting = state.categoryRows[state.settingsRow]
         if (setting is MixFilters.Row) return FILTERS

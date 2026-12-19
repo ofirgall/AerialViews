@@ -62,7 +62,7 @@ object PanelReducer {
                     page = back.page,
                     selection = back.selection,
                     category = back.category,
-                    rowMemory = mapOf(back.category to back.row),
+                    rowMemory = mapOf((if (back.page == PanelPage.FILTERS) PanelLayout.FILTERS_ROW_KEY else back.category) to back.row),
                 )
             } else {
                 base.copy(page = PanelPage.BAR, selection = PanelLayout.opening, category = 0, rowMemory = emptyMap())
@@ -130,10 +130,32 @@ object PanelReducer {
     /** Back goes up one level at a time: page, list, bar, closed. The bar then has the button that led down selected. */
     private fun back(s: PanelState): PanelResult =
         when (s.page) {
-            PanelPage.BAR -> close(s)
-            PanelPage.SETTINGS_PAGE -> PanelResult(s.copy(page = PanelPage.SETTINGS_LIST, message = null))
-            PanelPage.SETTINGS_LIST -> PanelResult(toBar(s, PanelButton.SETTINGS))
-            PanelPage.SOURCES -> PanelResult(toBar(s, PanelButton.SOURCES))
+            PanelPage.BAR -> {
+                close(s)
+            }
+
+            PanelPage.SETTINGS_PAGE -> {
+                PanelResult(s.copy(page = PanelPage.SETTINGS_LIST, message = null))
+            }
+
+            // Back to the Sources sheet, on the button that opened the page
+            PanelPage.FILTERS -> {
+                PanelResult(
+                    s.copy(
+                        page = PanelPage.SOURCES,
+                        selection = PanelSelection(PanelLayout.ROW_SCENES, PanelLayout.COL_FILTERS),
+                        message = null,
+                    ),
+                )
+            }
+
+            PanelPage.SETTINGS_LIST -> {
+                PanelResult(toBar(s, PanelButton.SETTINGS))
+            }
+
+            PanelPage.SOURCES -> {
+                PanelResult(toBar(s, PanelButton.SOURCES))
+            }
         }
 
     private fun toBar(
@@ -161,9 +183,9 @@ object PanelReducer {
                     s.copy(category = (s.category + delta).coerceIn(0, AppearanceSettings.categories.size - 1), message = null)
                 }
 
-                PanelPage.SETTINGS_PAGE -> {
+                PanelPage.SETTINGS_PAGE, PanelPage.FILTERS -> {
                     val row = (s.settingsRow + delta).coerceIn(0, s.categoryRows.size - 1)
-                    s.copy(rowMemory = s.rowMemory + (s.category to row), message = null)
+                    s.copy(rowMemory = s.rowMemory + (s.rowKey to row), message = null)
                 }
 
                 else -> {
@@ -218,7 +240,7 @@ object PanelReducer {
                 return PanelResult(s)
             }
 
-            PanelPage.SETTINGS_PAGE -> {
+            PanelPage.SETTINGS_PAGE, PanelPage.FILTERS -> {
                 return when (val setting = s.categoryRows[s.settingsRow]) {
                     is AppearanceSettings.Stepped -> {
                         val slider = setting.control == AppearanceSettings.Control.SLIDER
@@ -268,6 +290,7 @@ object PanelReducer {
             is PanelItem.Button -> button(s, item.button)
             is PanelItem.Source -> toggleSource(s, item.source)
             is PanelItem.Scene -> toggleScene(s, item.scene)
+            PanelItem.AdvancedFilters -> PanelResult(s.copy(page = PanelPage.FILTERS, message = null))
             is PanelItem.Category -> PanelResult(s.copy(page = PanelPage.SETTINGS_PAGE, message = null))
             is PanelItem.Setting -> activateSetting(s, item.setting)
         }

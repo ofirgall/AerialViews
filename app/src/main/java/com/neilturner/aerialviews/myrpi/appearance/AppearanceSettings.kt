@@ -244,9 +244,13 @@ object AppearanceSettings {
             Category("fade", "Bottom fade", listOf(FADE_STRENGTH, FADE_HEIGHT)),
             Category("timing", "Timing", listOf(PHOTO_TIME, VIDEO_LIMIT, LOOP_VIDEO)),
             Category("transition", "Transition", listOf(TRANSITION_STYLE, FADE_OUT, FADE_IN, BLACK_PAUSE, TRANSITION_CURVE, TRY_IT)),
-            // Last; drawn as a scrolling list under the chips' names, its rows are switches on single tags and subjects
-            Category("filters", "Advanced filters", MixFilters.rows, scrolls = true),
         )
+
+    /**
+     * The Advanced filters page: not in [categories], it opens from the Sources sheet. Drawn as a scrolling list under the
+     * chips' names; its rows are switches on single tags and subjects.
+     */
+    val filtersPage: Category = Category("filters", "Advanced filters", MixFilters.rows, scrolls = true)
 
     val stepped: List<Stepped> get() = categories.flatMap { it.settings }.filterIsInstance<Stepped>()
     val toggles: List<Toggle> get() = categories.flatMap { it.settings }.filterIsInstance<Toggle>()

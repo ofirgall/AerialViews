@@ -37,10 +37,10 @@ enum class PanelButton { PAUSE, SOURCES, SETTINGS, GOOGLE_SCREENSAVER }
 
 /**
  * What is open. BAR is just the bar. SOURCES is the bottom sheet under the bar. SETTINGS_LIST and
- * SETTINGS_PAGE are the right side panel (the category list, and one category's rows); the bar is
- * not on screen then.
+ * SETTINGS_PAGE are the right side panel (the category list, and one category's rows), and so is FILTERS,
+ * the Advanced filters page opened from the Sources sheet; the bar is not on screen then.
  */
-enum class PanelPage { BAR, SOURCES, SETTINGS_LIST, SETTINGS_PAGE }
+enum class PanelPage { BAR, SOURCES, SETTINGS_LIST, SETTINGS_PAGE, FILTERS }
 
 /** Which of the two drawings is on screen: the bottom sheet or the right side panel. They never show together. */
 enum class PanelSurface { BAR, SIDE }
@@ -63,6 +63,9 @@ sealed interface PanelItem {
     data class Category(
         val index: Int,
     ) : PanelItem
+
+    /** The last item of the Sources sheet's chip row: opens the Advanced filters page. */
+    data object AdvancedFilters : PanelItem
 
     /** A row of a category page: an [AppearanceSettings.Stepped] or [AppearanceSettings.Toggle]. */
     data class Setting(
@@ -96,6 +99,12 @@ object PanelLayout {
     const val ROW_PHOTOS = 2
     const val ROW_SCENES = 3
 
+    /** The chip row's last column: the Advanced filters button, after the chips. */
+    val COL_FILTERS: Int get() = PanelScene.entries.size
+
+    /** The key of the Advanced filters page's row in [PanelState.rowMemory]; a category's is its index. */
+    const val FILTERS_ROW_KEY = -1
+
     val buttons = PanelButton.entries
     val videoSources = PanelSource.videos
     val scenes = PanelScene.entries
@@ -115,7 +124,7 @@ object PanelLayout {
             page != PanelPage.SOURCES -> 1
             row == ROW_VIDEOS -> videoSources.size
             row == ROW_PHOTOS -> photoCards
-            else -> scenes.size
+            else -> scenes.size + 1
         }
 
     /** Rows of the bar and Sources pages, the bar included. */
@@ -181,8 +190,7 @@ data class PanelState(
     fun chipState(scene: PanelScene): MixFilters.ChipState = MixFilters.chipState(filters, scene)
 
     /** The line under a category's name in the Settings list. */
-    fun summary(category: AppearanceSettings.Category): String =
-        if (category.id == "filters") MixFilters.summary(filters) else AppearanceSettings.summary(category, ::stepped, ::toggled)
+    fun summary(category: AppearanceSettings.Category): String = AppearanceSettings.summary(category, ::stepped, ::toggled)
 
     fun stepped(setting: AppearanceSettings.Stepped): String = appearance[setting.key] ?: setting.default
 
@@ -197,7 +205,7 @@ data class PanelState(
     fun rowSize(row: Int): Int = PanelLayout.rowSize(page, row, photoCards.size)
 
     val surface: PanelSurface
-        get() = if (page == PanelPage.SETTINGS_LIST || page == PanelPage.SETTINGS_PAGE) PanelSurface.SIDE else PanelSurface.BAR
+        get() = if (page == PanelPage.BAR || page == PanelPage.SOURCES) PanelSurface.BAR else PanelSurface.SIDE
 
     /**
      * True for a row whose setting has no effect right now, so the page draws it faint (it stays focusable): the Clock page's
@@ -230,11 +238,18 @@ data class PanelState(
             }
         }
 
+    /** The open page's category: Advanced filters, or the one chosen in the Settings list. */
+    val openCategory: AppearanceSettings.Category
+        get() = if (page == PanelPage.FILTERS) AppearanceSettings.filtersPage else AppearanceSettings.categories[category]
+
+    /** Where the open page keeps its selected row in [rowMemory]. */
+    val rowKey: Int get() = if (page == PanelPage.FILTERS) PanelLayout.FILTERS_ROW_KEY else category
+
     /** The rows of the open category page. */
-    val categoryRows: List<Any> get() = AppearanceSettings.categories[category].settings
+    val categoryRows: List<Any> get() = openCategory.settings
 
     /** The selected row of the open category page. */
-    val settingsRow: Int get() = rowMemory[category] ?: 0
+    val settingsRow: Int get() = rowMemory[rowKey] ?: 0
 
     /** How long the panel may sit untouched before it closes: short on the bar, long where there is something to read or set. */
     val idleLimitMs: Long get() = if (page == PanelPage.BAR) BAR_IDLE_MS else PAGE_IDLE_MS
@@ -243,10 +258,11 @@ data class PanelState(
         get() =
             when {
                 page == PanelPage.SETTINGS_LIST -> PanelItem.Category(category)
-                page == PanelPage.SETTINGS_PAGE -> PanelItem.Setting(categoryRows[settingsRow])
+                page == PanelPage.SETTINGS_PAGE || page == PanelPage.FILTERS -> PanelItem.Setting(categoryRows[settingsRow])
                 selection.row == PanelLayout.ROW_BUTTONS -> PanelItem.Button(PanelLayout.buttons[selection.col])
                 selection.row == PanelLayout.ROW_VIDEOS -> PanelItem.Source(PanelLayout.videoSources[selection.col])
                 selection.row == PanelLayout.ROW_PHOTOS -> PanelItem.Source(photoCards[selection.col])
+                selection.col == PanelLayout.COL_FILTERS -> PanelItem.AdvancedFilters
                 else -> PanelItem.Scene(PanelLayout.scenes[selection.col])
             }
 

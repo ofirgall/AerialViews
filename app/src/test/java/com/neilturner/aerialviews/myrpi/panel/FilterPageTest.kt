@@ -2,6 +2,7 @@ package com.neilturner.aerialviews.myrpi.panel
 
 import android.view.KeyEvent
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
+import com.neilturner.aerialviews.myrpi.description.Preview
 import com.neilturner.aerialviews.myrpi.mix.MixFilters
 import com.neilturner.aerialviews.myrpi.mix.MixFilters.Filter
 import com.neilturner.aerialviews.myrpi.panel.FilterPageLayout.Entry
@@ -16,6 +17,7 @@ private const val KEY_U = KeyEvent.KEYCODE_DPAD_UP
 private const val KEY_L = KeyEvent.KEYCODE_DPAD_LEFT
 private const val KEY_R = KeyEvent.KEYCODE_DPAD_RIGHT
 private const val KEY_OK = KeyEvent.KEYCODE_DPAD_CENTER
+private const val KEY_BACK_CODE = KeyEvent.KEYCODE_BACK
 
 @DisplayName("Advanced filters page: layout and scrolling")
 internal class FilterPageLayoutTest {
@@ -93,8 +95,6 @@ internal class FilterPageLayoutTest {
 
 @DisplayName("Advanced filters page: navigation and switches")
 internal class FilterPageReducerTest {
-    private val index = AppearanceSettings.categories.indexOfFirst { it.id == "filters" }
-
     private fun PanelState.press(key: Int) = PanelReducer.reduce(this, PanelEvent.Key(key, 0))
 
     private fun PanelState.go(vararg keys: Int) = keys.fold(this) { s, k -> s.press(k).state }
@@ -105,11 +105,14 @@ internal class FilterPageReducerTest {
             sourcesOn = PanelSource.videos.toSet(),
         )
 
-    private fun page(base: PanelState = everything()): PanelState {
-        var s = PanelReducer.reduce(base, PanelEvent.Open(0)).state.go(KEY_R, KEY_R, KEY_OK)
-        repeat(index) { s = s.go(KEY_D) }
-        return s.go(KEY_OK)
+    /** The Sources sheet with the Advanced filters button focused: Sources, down to the chips, right to the end. */
+    private fun sheetOnButton(base: PanelState = everything()): PanelState {
+        val s = PanelReducer.reduce(base, PanelEvent.Open(0)).state.go(KEY_R, KEY_OK, KEY_D, KEY_D)
+        assertEquals(PanelLayout.ROW_SCENES, s.selection.row)
+        return s.go(*IntArray(PanelScene.entries.size) { KEY_R })
     }
+
+    private fun page(base: PanelState = everything()): PanelState = sheetOnButton(base).go(KEY_OK)
 
     private fun PanelState.onRow(row: Int): PanelState {
         var s = this
@@ -118,11 +121,12 @@ internal class FilterPageReducerTest {
     }
 
     @Test
-    fun `it is the last category and its rows are the filter rows`() {
-        assertEquals(AppearanceSettings.categories.lastIndex, index)
-        assertEquals("Advanced filters", AppearanceSettings.categories[index].title)
+    fun `it is not a Settings category and its rows are the filter rows`() {
+        assertTrue(AppearanceSettings.categories.none { it.id == "filters" })
+        assertEquals("Advanced filters", AppearanceSettings.filtersPage.title)
         val s = page()
-        assertEquals(PanelPage.SETTINGS_PAGE, s.page)
+        assertEquals(PanelPage.FILTERS, s.page)
+        assertEquals(PanelSurface.SIDE, s.surface)
         assertEquals(MixFilters.rows, s.categoryRows)
         assertEquals(PanelItem.Setting(MixFilters.rows[0]), s.selectedItem)
     }
@@ -181,7 +185,7 @@ internal class FilterPageReducerTest {
         val s = page().onRow(rows[0]).press(KEY_OK).state
         assertFalse(MixFilters.on(s.filters, Filter.Subject("coast")))
         assertEquals(setOf("coast"), s.subjectsOff)
-        val other = s.onRow(0).copy(rowMemory = mapOf(index to rows[1]))
+        val other = s.onRow(0).copy(rowMemory = mapOf(PanelLayout.FILTERS_ROW_KEY to rows[1]))
         assertEquals(setOf<String>(), other.press(KEY_OK).state.subjectsOff)
     }
 
@@ -213,12 +217,8 @@ internal class FilterPageReducerTest {
     }
 
     @Test
-    fun `the list says All on, or how many are off`() {
-        val category = AppearanceSettings.categories[index]
-        assertEquals("All on", everything().summary(category))
-        val s = everything().copy(tagsOff = setOf("FIRE", "PATTERNS"), subjectsOff = setOf("coast"), scenesOn = PanelScene.entries.toSet())
-        assertEquals("3 off", s.summary(category))
-        // The other categories still say what they did
+    fun `the Settings list summaries are unchanged`() {
+        val s = everything()
         assertEquals(
             AppearanceSettings.summary(AppearanceSettings.categories[0], s::stepped, s::toggled),
             s.summary(AppearanceSettings.categories[0]),
@@ -230,5 +230,73 @@ internal class FilterPageReducerTest {
         val s = page()
         assertEquals("Switch single tags and photo subjects; the line under each says which sources it affects", SettingsHints.of(s))
         assertEquals(SettingsHints.FILTERS, SettingsHints.of(s.go(KEY_D, KEY_D)))
+    }
+
+    @Test
+    fun `the chip row ends with the button, reached by Right from the last chip and left by Left`() {
+        val sheet = PanelReducer.reduce(everything(), PanelEvent.Open(0)).state.go(KEY_R, KEY_OK, KEY_D, KEY_D)
+        assertEquals(PanelLayout.rowSize(PanelPage.SOURCES, PanelLayout.ROW_SCENES, 1), PanelScene.entries.size + 1)
+        val last = sheet.go(*IntArray(PanelScene.entries.size - 1) { KEY_R })
+        assertEquals(PanelItem.Scene(PanelScene.entries.last()), last.selectedItem)
+        val button = last.go(KEY_R)
+        assertEquals(PanelItem.AdvancedFilters, button.selectedItem)
+        assertEquals(button, button.go(KEY_R))
+        assertEquals(PanelItem.Scene(PanelScene.entries.last()), button.go(KEY_L).selectedItem)
+    }
+
+    @Test
+    fun `OK on the button opens the page, the sheet slides out and the page is Live with the Sources breadcrumb state`() {
+        val sheet = sheetOnButton()
+        assertEquals(PanelItem.AdvancedFilters, sheet.selectedItem)
+        assertEquals(PanelSurface.BAR, sheet.surface)
+        val s = sheet.press(KEY_OK).state
+        assertEquals(PanelPage.FILTERS, s.page)
+        assertEquals(PanelSurface.SIDE, s.surface)
+        assertEquals(0, s.settingsRow)
+        assertEquals(Preview.Live(Preview.SIDE_PANEL_DP, samples = false, music = false), previewOf(s))
+        assertEquals(PanelPage.SOURCES, sheet.page)
+    }
+
+    @Test
+    fun `Back from the page returns to Sources on the button, then the bar, then closed`() {
+        val s = page().go(KEY_D, KEY_D)
+        val back = s.press(KEY_BACK_CODE).state
+        assertEquals(PanelPage.SOURCES, back.page)
+        assertEquals(PanelSelection(PanelLayout.ROW_SCENES, PanelLayout.COL_FILTERS), back.selection)
+        assertEquals(PanelItem.AdvancedFilters, back.selectedItem)
+        // The row is remembered for the next visit
+        assertEquals(2, back.go(KEY_OK).settingsRow)
+        val bar = back.press(KEY_BACK_CODE).state
+        assertEquals(PanelPage.BAR, bar.page)
+        assertEquals(PanelItem.Button(PanelButton.SOURCES), bar.selectedItem)
+        assertFalse(bar.press(KEY_BACK_CODE).state.open)
+    }
+
+    @Test
+    fun `changes on the page show on the chips after Back`() {
+        val fire = MixFilters.rows.indexOfFirst { it.filter == Filter.Tag("FIRE") }
+        val s = page().onRow(fire).press(KEY_OK).state
+        val back = s.press(KEY_BACK_CODE).state
+        val scene =
+            PanelScene.entries.first {
+                MixFilters.chipState(everything().filters, it) == MixFilters.ChipState.ON &&
+                    back.chipState(it) != MixFilters.ChipState.ON
+            }
+        assertEquals(MixFilters.ChipState.PARTLY, back.chipState(scene))
+    }
+
+    @Test
+    fun `the page idles out after 60 s and an open soon after restores it on its row`() {
+        val s = page().go(KEY_D, KEY_D)
+        assertEquals(PanelState.PAGE_IDLE_MS, s.idleLimitMs)
+        assertEquals(s, PanelReducer.reduce(s, PanelEvent.Tick(s.lastInputAt + 59_999)).state)
+        val closed = PanelReducer.reduce(s, PanelEvent.Tick(s.lastInputAt + 60_000)).state
+        assertFalse(closed.open)
+        val again = PanelReducer.reduce(closed, PanelEvent.Open(closed.resume!!.at + 1_000)).state
+        assertEquals(PanelPage.FILTERS, again.page)
+        assertEquals(2, again.settingsRow)
+        assertEquals(PanelItem.Setting(MixFilters.rows[2]), again.selectedItem)
+        // A late open starts fresh
+        assertEquals(PanelPage.BAR, PanelReducer.reduce(closed, PanelEvent.Open(closed.resume!!.at + 61_000)).state.page)
     }
 }

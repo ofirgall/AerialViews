@@ -72,8 +72,11 @@ class PanelReducerTest {
         assertEquals(PanelSelection(2, 0), s.selection)
         repeat(6) { s = s.press(KEY_R).state }
         assertEquals(PanelSelection(2, 4), s.selection)
+        // The chip row ends with the Advanced filters button, one column after the last chip
         s = s.at(3, 6).press(KEY_R).state
-        assertEquals(PanelSelection(3, 6), s.selection)
+        assertEquals(PanelSelection(3, 7), s.selection)
+        s = s.press(KEY_R).state
+        assertEquals(PanelSelection(3, 7), s.selection)
         s = s.at(0, 0).press(KEY_L).state
         assertEquals(PanelSelection(0, 0), s.selection)
         s = s.at(0, 3).press(KEY_R).state
@@ -148,9 +151,9 @@ class PanelReducerTest {
                 .press(KEY_U)
                 .state.selection,
         )
-        // Photos (5) to scenes (7)
+        // Photos (5) to scenes (7 chips and the button)
         assertEquals(
-            PanelSelection(3, 6),
+            PanelSelection(3, 7),
             opened(base)
                 .at(2, 4)
                 .press(KEY_D)
@@ -166,7 +169,7 @@ class PanelReducerTest {
         assertEquals(
             PanelSelection(2, 4),
             opened(base)
-                .at(3, 6)
+                .at(3, 7)
                 .press(KEY_U)
                 .state.selection,
         )
@@ -573,9 +576,9 @@ class PanelReducerTest {
     }
 
     @Test
-    fun `the list has seven categories, Advanced filters last, and Up and Down stop at its ends`() {
+    fun `the list has six categories, no Advanced filters, and Up and Down stop at its ends`() {
         assertEquals(
-            listOf("Info", "Clock", "Music", "Bottom fade", "Timing", "Transition", "Advanced filters"),
+            listOf("Info", "Clock", "Music", "Bottom fade", "Timing", "Transition"),
             AppearanceSettings.categories.map { it.title },
         )
         var s = settingsList()
@@ -583,9 +586,9 @@ class PanelReducerTest {
         assertEquals(PanelItem.Category(0), s.go(KEY_U).selectedItem)
         assertEquals(PanelPage.SETTINGS_LIST, s.go(KEY_U).page)
         repeat(8) { s = s.go(KEY_D) }
-        assertEquals(PanelItem.Category(6), s.selectedItem)
-        s = s.go(KEY_U)
         assertEquals(PanelItem.Category(5), s.selectedItem)
+        s = s.go(KEY_U)
+        assertEquals(PanelItem.Category(4), s.selectedItem)
     }
 
     @Test
@@ -693,9 +696,10 @@ class PanelReducerTest {
 
     @Test
     fun `every page has at most seven rows`() {
-        for (c in AppearanceSettings.categories.filterNot { it.scrolls }) assertTrue(c.settings.size <= 7, c.id)
-        // Advanced filters is the one page that scrolls
-        assertEquals(listOf("filters"), AppearanceSettings.categories.filter { it.scrolls }.map { it.id })
+        for (c in AppearanceSettings.categories) assertTrue(c.settings.size <= 7, c.id)
+        // Advanced filters is the one page that scrolls, and it is not in the Settings list
+        assertEquals(emptyList<String>(), AppearanceSettings.categories.filter { it.scrolls }.map { it.id })
+        assertTrue(AppearanceSettings.filtersPage.scrolls)
     }
 
     // --- Settings: changing values ---

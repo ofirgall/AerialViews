@@ -17,8 +17,8 @@ fun previewOf(state: PanelState): Preview =
 
         state.surface == PanelSurface.SIDE -> {
             val onPage = state.page == PanelPage.SETTINGS_PAGE
-            val id = AppearanceSettings.categories[state.category].id
-            Preview.Live(Preview.SIDE_PANEL_DP, samples = onPage && id == "info", music = onPage && id == "music")
+            val id = if (onPage) AppearanceSettings.categories[state.category].id else ""
+            Preview.Live(Preview.SIDE_PANEL_DP, samples = id == "info", music = id == "music")
         }
 
         else -> {

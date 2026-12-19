@@ -81,8 +81,9 @@ internal fun SettingsPanel(stateFlow: StateFlow<PanelState>) {
 
 @Composable
 internal fun SettingsPanelContent(state: PanelState) {
-    val onPage = state.page == PanelPage.SETTINGS_PAGE
-    val title = if (onPage) AppearanceSettings.categories[state.category].title else "Settings"
+    val onFilters = state.page == PanelPage.FILTERS
+    val onPage = state.page == PanelPage.SETTINGS_PAGE || onFilters
+    val title = if (onPage) state.openCategory.title else "Settings"
     Column(
         Modifier
             .width(PANEL_WIDTH)
@@ -100,14 +101,20 @@ internal fun SettingsPanelContent(state: PanelState) {
     ) {
         // The breadcrumb line is always there, so the title doesn't move between the list and a page
         Text(
-            if (onPage) "\u2039 Settings" else "",
+            if (onFilters) {
+                "\u2039 Sources"
+            } else if (onPage) {
+                "\u2039 Settings"
+            } else {
+                ""
+            },
             modifier = Modifier.height(18.dp),
             style = panelText(13, FontWeight.Normal, 0.7f),
             maxLines = 1,
         )
         Text(title, modifier = Modifier.height(28.dp), style = panelText(20, FontWeight.SemiBold), maxLines = 1)
         Spacer(Modifier.height(12.dp))
-        if (onPage && AppearanceSettings.categories[state.category].scrolls) {
+        if (onFilters) {
             FilterPage(state, Modifier.weight(1f))
             Spacer(Modifier.height(8.dp))
         } else {
@@ -191,7 +198,7 @@ private fun FilterPage(
     state: PanelState,
     modifier: Modifier,
 ) {
-    val rows = remember { AppearanceSettings.categories[state.category].settings.filterIsInstance<MixFilters.Row>() }
+    val rows = remember { AppearanceSettings.filtersPage.settings.filterIsInstance<MixFilters.Row>() }
     val entries = remember(rows) { FilterPageLayout.entries(rows) }
     val choice = state.filters
     BoxWithConstraints(modifier.fillMaxWidth().clipToBounds()) {

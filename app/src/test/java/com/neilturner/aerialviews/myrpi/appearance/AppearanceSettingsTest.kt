@@ -202,11 +202,12 @@ class AppearanceSettingsTest {
     }
 
     @Test
-    fun `the categories each fit a page of seven rows, but Advanced filters, which scrolls`() {
+    fun `the categories each fit a page of seven rows, and Advanced filters, which scrolls, is not one`() {
         assertEquals(
-            listOf("Info", "Clock", "Music", "Bottom fade", "Timing", "Transition", "Advanced filters"),
+            listOf("Info", "Clock", "Music", "Bottom fade", "Timing", "Transition"),
             AppearanceSettings.categories.map { it.title },
         )
+        assertEquals("Advanced filters", AppearanceSettings.filtersPage.title)
         for (c in AppearanceSettings.categories.filterNot { it.scrolls }) assertTrue(c.settings.size in 1..7, c.id)
         assertEquals(
             listOf(
