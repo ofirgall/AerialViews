@@ -66,6 +66,7 @@ object PanelReducer {
                     rowMemory = mapOf(back.category to back.row),
                     filterChip = back.filterChip,
                     filterSel = back.filterSel,
+                    filterFromCard = back.filterFromCard,
                     filterWantCol = null,
                     filterMemory = emptyMap(),
                 )
@@ -98,7 +99,16 @@ object PanelReducer {
     ): PanelResult {
         val resume =
             if (idleAt != null && state.page != PanelPage.BAR) {
-                PanelResume(state.page, state.selection, state.category, state.settingsRow, state.filterChip, state.filterSel, idleAt)
+                PanelResume(
+                    state.page,
+                    state.selection,
+                    state.category,
+                    state.settingsRow,
+                    state.filterChip,
+                    state.filterSel,
+                    state.filterFromCard,
+                    idleAt,
+                )
             } else {
                 null
             }
@@ -168,7 +178,12 @@ object PanelReducer {
     private fun leaveFilters(s: PanelState) =
         s.copy(
             page = PanelPage.SOURCES,
-            selection = PanelSelection(PanelLayout.ROW_SCENES, s.filterChip.ordinal),
+            selection =
+                if (s.filterFromCard) {
+                    PanelSelection(PanelLayout.ROW_VIDEOS, PanelLayout.COL_FILTERS)
+                } else {
+                    PanelSelection(PanelLayout.ROW_SCENES, s.filterChip.ordinal)
+                },
             filterWantCol = null,
             message = null,
         )
@@ -270,6 +285,7 @@ object PanelReducer {
                 filterChip = chip,
                 filterSel = FilterSheetLayout.tabs,
                 filterWantCol = null,
+                filterFromCard = false,
                 message = null,
             )
         }
@@ -292,6 +308,9 @@ object PanelReducer {
         s: PanelState,
         row: Int,
     ): Int {
+        // The Advanced filters button isn't a card: Down from it lands on the last photo card, and no move lands on it
+        if (s.selection.row == PanelLayout.ROW_VIDEOS && s.selection.col == PanelLayout.COL_FILTERS) return s.rowSize(row) - 1
+
         fun span(r: Int) = if (r == PanelLayout.ROW_VIDEOS) PanelLayout.videoSources.size else s.rowSize(r)
         val from = span(s.selection.row)
         val to = span(row)
@@ -375,12 +394,42 @@ object PanelReducer {
 
     private fun activate(s: PanelState): PanelResult =
         when (val item = s.selectedItem) {
-            is PanelItem.Button -> button(s, item.button)
-            is PanelItem.Source -> toggleSource(s, item.source)
-            is PanelItem.Scene -> toggleScene(s, item.scene)
-            is PanelItem.Filter -> setFilter(s, item.filter, !MixFilters.on(s.filters, item.filter))
-            is PanelItem.Category -> PanelResult(s.copy(page = PanelPage.SETTINGS_PAGE, message = null))
-            is PanelItem.Setting -> activateSetting(s, item.setting)
+            is PanelItem.Button -> {
+                button(s, item.button)
+            }
+
+            is PanelItem.Source -> {
+                toggleSource(s, item.source)
+            }
+
+            is PanelItem.Scene -> {
+                toggleScene(s, item.scene)
+            }
+
+            // Opens on the last tab used this session (Nature at first), focus on the tabs
+            PanelItem.AdvancedFilters -> {
+                PanelResult(
+                    s.copy(
+                        page = PanelPage.FILTERS,
+                        filterSel = FilterSheetLayout.tabs,
+                        filterWantCol = null,
+                        filterFromCard = true,
+                        message = null,
+                    ),
+                )
+            }
+
+            is PanelItem.Filter -> {
+                setFilter(s, item.filter, !MixFilters.on(s.filters, item.filter))
+            }
+
+            is PanelItem.Category -> {
+                PanelResult(s.copy(page = PanelPage.SETTINGS_PAGE, message = null))
+            }
+
+            is PanelItem.Setting -> {
+                activateSetting(s, item.setting)
+            }
         }
 
     private fun button(

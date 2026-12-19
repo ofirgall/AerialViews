@@ -65,6 +65,9 @@ sealed interface PanelItem {
         val index: Int,
     ) : PanelItem
 
+    /** The last item of the Sources sheet's video row: opens the Filters view. */
+    data object AdvancedFilters : PanelItem
+
     /** A card of the Filters sheet. */
     data class Filter(
         val filter: MixFilters.Filter,
@@ -95,6 +98,7 @@ data class PanelResume(
     /** On the Filters page: the scene whose filters were open and the place in them (row 0 = the tabs). */
     val filterChip: PanelScene = PanelScene.NATURE,
     val filterSel: PanelSelection = FilterSheetLayout.tabs,
+    val filterFromCard: Boolean = false,
     /** When the panel closed. */
     val at: Long,
 )
@@ -104,6 +108,9 @@ object PanelLayout {
     const val ROW_VIDEOS = 1
     const val ROW_PHOTOS = 2
     const val ROW_SCENES = 3
+
+    /** The video row's last column: the Advanced filters button, after the video cards. */
+    val COL_FILTERS: Int get() = PanelSource.videos.size
 
     val buttons = PanelButton.entries
     val videoSources = PanelSource.videos
@@ -122,7 +129,7 @@ object PanelLayout {
         when {
             row == ROW_BUTTONS -> buttons.size
             page != PanelPage.SOURCES -> 1
-            row == ROW_VIDEOS -> videoSources.size
+            row == ROW_VIDEOS -> videoSources.size + 1
             row == ROW_PHOTOS -> photoCards
             else -> scenes.size
         }
@@ -166,6 +173,8 @@ data class PanelState(
     val filterSel: PanelSelection = FilterSheetLayout.tabs,
     /** Where Up and Down aim after a vertical move in the cards, in photo columns; null after a sideways move. */
     val filterWantCol: Int? = null,
+    /** True when Filters was opened from the Advanced filters card, so Back returns to the card, not a chip. */
+    val filterFromCard: Boolean = false,
     /** The card each scene had focused when its cards were last left, this session. */
     val filterMemory: Map<PanelScene, PanelSelection> = emptyMap(),
     /** What the cards say under their names. */
@@ -280,6 +289,10 @@ data class PanelState(
 
                 selection.row == PanelLayout.ROW_BUTTONS -> {
                     PanelItem.Button(PanelLayout.buttons[selection.col])
+                }
+
+                selection.row == PanelLayout.ROW_VIDEOS && selection.col == PanelLayout.COL_FILTERS -> {
+                    PanelItem.AdvancedFilters
                 }
 
                 selection.row == PanelLayout.ROW_VIDEOS -> {

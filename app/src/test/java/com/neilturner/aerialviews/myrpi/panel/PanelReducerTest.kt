@@ -68,16 +68,18 @@ class PanelReducerTest {
         s = s.press(KEY_L).state
         assertEquals(0, s.selection.col)
         repeat(5) { s = s.press(KEY_R).state }
-        assertEquals(PanelSelection(1, 2), s.selection)
+        assertEquals(PanelSelection(1, 3), s.selection)
         s = s.at(2, 0).press(KEY_L).state
         assertEquals(PanelSelection(2, 0), s.selection)
         repeat(6) { s = s.press(KEY_R).state }
         assertEquals(PanelSelection(2, 4), s.selection)
         s = s.at(3, 6).press(KEY_R).state
         assertEquals(PanelSelection(3, 6), s.selection)
-        // The video row ends at Community
+        // The video row ends with the Advanced filters button, one column after Community
         s = s.at(1, 2).press(KEY_R).state
-        assertEquals(PanelSelection(1, 2), s.selection)
+        assertEquals(PanelSelection(1, 3), s.selection)
+        s = s.press(KEY_R).state
+        assertEquals(PanelSelection(1, 3), s.selection)
         s = s.at(0, 0).press(KEY_L).state
         assertEquals(PanelSelection(0, 0), s.selection)
         s = s.at(0, 3).press(KEY_R).state
@@ -1143,6 +1145,62 @@ class PanelReducerTest {
             // The same bottom sheet, not the side panel
             assertEquals(PanelSurface.BAR, s.surface)
         }
+    }
+
+    private val card = PanelSelection(PanelLayout.ROW_VIDEOS, PanelLayout.COL_FILTERS)
+
+    @Test
+    fun `Right from Community reaches the Advanced filters card, Left goes back`() {
+        val s = opened().go(KEY_R, KEY_R, KEY_R)
+        assertEquals(card, s.selection)
+        assertEquals(PanelItem.AdvancedFilters, s.selectedItem)
+        assertEquals(PanelSelection(1, 2), s.go(KEY_L).selection)
+    }
+
+    @Test
+    fun `Up from the card goes to the bar's Sources button, Down to the last photo card`() {
+        val s = withPhotos().let { opened(it).at(card.row, card.col) }
+        assertEquals(PanelSelection(0, PanelLayout.colOf(PanelButton.SOURCES)), s.go(KEY_U).selection)
+        assertEquals(PanelSelection(2, 4), s.go(KEY_D).selection)
+        // and no move lands on the card from the photo row
+        assertEquals(PanelSelection(1, 2), opened(withPhotos()).at(2, 4).go(KEY_U).selection)
+    }
+
+    @Test
+    fun `OK on the card opens Filters on the tabs, on Nature at first and then the last tab used`() {
+        val s = opened().at(card.row, card.col).go(KEY_OK)
+        assertEquals(PanelPage.FILTERS, s.page)
+        assertEquals(PanelScene.NATURE, s.filterChip)
+        assertEquals(PanelSelection(0, 0), s.filterSel)
+        val back = s.go(KEY_R, KEY_R, KEY_U)
+        assertEquals(PanelPage.SOURCES, back.page)
+        assertEquals(card, back.selection)
+        // Opened again from the card: the last tab used
+        val again = back.go(KEY_OK)
+        assertEquals(PanelScene.BEACH, again.filterChip)
+        assertEquals(PanelSelection(0, 0), again.filterSel)
+    }
+
+    @Test
+    fun `from the card Back and Up return to the card, from a chip to the chip`() {
+        val viaCard = opened().at(card.row, card.col).go(KEY_OK)
+        assertEquals(card, viaCard.go(KEY_BACK).selection)
+        assertEquals(card, viaCard.go(KEY_U).selection)
+        // From a card inside Filters, Back goes to the card too
+        assertEquals(card, viaCard.go(KEY_D, KEY_D, KEY_BACK).selection)
+        // Entered by Down from a chip: back to that chip, even after using the card before
+        val viaChip = viaCard.go(KEY_BACK).at(PanelLayout.ROW_SCENES, 4).go(KEY_D)
+        assertEquals(PanelScene.SPACE, viaChip.filterChip)
+        assertEquals(PanelSelection(PanelLayout.ROW_SCENES, 4), viaChip.go(KEY_BACK).selection)
+        assertEquals(PanelSelection(PanelLayout.ROW_SCENES, 4), viaChip.go(KEY_U).selection)
+    }
+
+    @Test
+    fun `an idle close in Filters opened from the card resumes with Back going to the card`() {
+        val closed = opened().at(card.row, card.col).go(KEY_OK).tick(60_000)
+        val again = rawOpen(closed, now = 61_000)
+        assertEquals(PanelPage.FILTERS, again.page)
+        assertEquals(card, again.go(KEY_BACK).selection)
     }
 
     @Test

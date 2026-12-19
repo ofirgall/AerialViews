@@ -320,6 +320,10 @@ internal fun PanelSheetContent(
                 state.message
                     ?: if (state.page == PanelPage.SOURCES && state.selection.row == PanelLayout.ROW_SCENES) {
                         "\u25BE Down: choose what's in ${FilterSheetLayout.chipName(PanelLayout.scenes[state.selection.col])}"
+                    } else if (state.page == PanelPage.SOURCES && state.selection.row == PanelLayout.ROW_VIDEOS &&
+                        state.selection.col == PanelLayout.COL_FILTERS
+                    ) {
+                        "OK: choose tags and photo subjects per scene"
                     } else {
                         null
                     }
@@ -334,7 +338,9 @@ private fun SourcesPage(state: PanelState) {
     val sel = state.selection
     Spacer(Modifier.height(16.dp))
 
-    CardRow(state, PanelLayout.videoSources, PanelLayout.ROW_VIDEOS)
+    CardRow(state, PanelLayout.videoSources, PanelLayout.ROW_VIDEOS) {
+        FiltersCard(selected = sel.row == PanelLayout.ROW_VIDEOS && sel.col == PanelLayout.COL_FILTERS)
+    }
     Spacer(Modifier.height(16.dp))
 
     CardRow(state, state.photoCards, PanelLayout.ROW_PHOTOS)
@@ -381,6 +387,7 @@ private fun CardRow(
     state: PanelState,
     cards: List<PanelSource>,
     row: Int,
+    trailing: @Composable () -> Unit = {},
 ) {
     val selectedCol = if (state.selection.row == row) state.selection.col else -1
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -396,6 +403,8 @@ private fun CardRow(
                     width = width,
                 )
             }
+            Spacer(Modifier.weight(1f))
+            trailing()
         }
     }
 }
@@ -529,6 +538,29 @@ private fun SceneChip(
                 MixFilters.ChipState.PARTLY -> PartlyDash()
 
                 MixFilters.ChipState.OFF -> Unit
+            }
+        }
+    }
+}
+
+/** The last item of the video row, at its right end: a button, not a source, so no check and a "\u203A" to say it opens a page. */
+@Composable
+private fun FiltersCard(selected: Boolean) {
+    Selectable(
+        selected = selected,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.width(CARD_WIDTH + 40.dp).height(84.dp),
+        fill = OffFill,
+    ) {
+        Row(
+            Modifier.fillMaxSize().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            PanelIcon(R.drawable.ic_panel_tune, 30)
+            Column {
+                Text("Advanced filters", style = panelText(17, FontWeight.SemiBold), maxLines = 1)
+                Text("Tags and photo subjects \u203A", style = panelText(13, FontWeight.Normal, 0.75f), maxLines = 1)
             }
         }
     }
