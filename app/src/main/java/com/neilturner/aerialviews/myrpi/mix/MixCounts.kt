@@ -24,6 +24,17 @@ data class MixCatalog(
     val piReachable: Boolean? = null,
 )
 
+/**
+ * What the Filters sheet shows under each card, for the sources that are on. [tags] is per video tag
+ * (`SceneType` name) the count of each video source that is on, loaded, and knows the tag; a source
+ * missing there is unknown. [subjects] is per photo subject the photos of the Pi sources that are on;
+ * null until the feed is read.
+ */
+data class FilterCounts(
+    val tags: Map<String, Map<PanelSource, Int>> = emptyMap(),
+    val subjects: Map<String, Int>? = null,
+)
+
 object MixCounts {
     const val NOTHING_MATCHES = "Nothing matches these scenes"
 
@@ -73,6 +84,42 @@ object MixCounts {
         // The single "Photos" card, for before the feed is loaded and for when it can't be
         info[PanelSource.PhotosPlaceholder] = SourceInfo(count = inScenes?.size, available = available)
         return info
+    }
+
+    /**
+     * Counts for the Filters cards, whatever the chips say: a tag's videos per source in [sourcesOn] (Community sums
+     * its two collections), kept to the source's own time-of-day setting; a subject's photos over the Pi sources in [sourcesOn].
+     */
+    fun filterCounts(
+        catalog: MixCatalog,
+        sourcesOn: Set<PanelSource>,
+        timeOfDay: Map<VideoSource, Set<String>>,
+    ): FilterCounts {
+        val tags = mutableMapOf<String, Map<PanelSource, Int>>()
+        for (tag in MixFilters.tags) {
+            val perSource = mutableMapOf<PanelSource, Int>()
+            for (source in MixFilters.sourcesOf(MixFilters.Filter.Tag(tag))) {
+                if (source !in sourcesOn) continue
+                val parts = VideoSource.of(source).filter { it in catalog.videos }
+                if (parts.isEmpty()) continue
+                perSource[source] =
+                    parts.sumOf { part ->
+                        val hours = timeOfDay[part].orEmpty()
+                        catalog.videos[part].orEmpty().count { it.scene.uppercase() == tag && it.timeOfDay.uppercase() in hours }
+                    }
+            }
+            tags[tag] = perSource
+        }
+        val subjects =
+            catalog.piPhotos?.let { photos ->
+                val counts = mutableMapOf<String, Int>()
+                for (photo in photos) {
+                    if (PanelSource.Photo(PiPhotoSources.idOf(photo)) !in sourcesOn) continue
+                    for (subject in photo.subjects.map(PiPhotoScenes::normalSubject).distinct()) counts.merge(subject, 1, Int::plus)
+                }
+                counts
+            }
+        return FilterCounts(tags, subjects)
     }
 
     /** True only when every chosen, usable source is known to have nothing; unknown counts never say "nothing". */

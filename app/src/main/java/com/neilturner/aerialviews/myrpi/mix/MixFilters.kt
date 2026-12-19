@@ -24,12 +24,6 @@ object MixFilters {
         ) : Filter
     }
 
-    /** One row of the Advanced filters page: [filter] under the heading [chip]. Coast has two rows, one switch. */
-    data class Row(
-        val chip: PanelScene,
-        val filter: Filter,
-    )
-
     enum class ChipState(
         val word: String,
     ) {
@@ -54,11 +48,8 @@ object MixFilters {
         MixScenes.videoValues(chip).filter { it in knownTags }.map { Filter.Tag(it) } +
             PiPhotoScenes.subjectsOf(MixScenes.name(chip)).map { Filter.Subject(it) }
 
-    /** The page's rows: each chip's tags, then its subjects. */
-    val rows: List<Row> = PanelScene.entries.flatMap { chip -> filtersOf(chip).map { Row(chip, it) } }
-
-    /** Every filter once (Coast is one). */
-    val all: List<Filter> = rows.map { it.filter }.distinct()
+    /** Every filter once (Coast is one, though it is under Sea and Beach). */
+    val all: List<Filter> = PanelScene.entries.flatMap { filtersOf(it) }.distinct()
 
     fun chipsOf(filter: Filter): Set<PanelScene> =
         when (filter) {
@@ -72,28 +63,26 @@ object MixFilters {
             is Filter.Subject -> PiPhotoScenes.subjectLabel(filter.key)
         }
 
-    /** The sources a switch changes: the videos' sources that know the tag, or the Pi's photos. */
-    fun affects(filter: Filter): String =
+    /** The video sources that know a tag, in Apple, Amazon, Community order (Community once); none for a photo subject. */
+    fun sourcesOf(filter: Filter): List<PanelSource> =
         when (filter) {
             is Filter.Tag -> {
                 VideoSource.entries
                     .filter { filter.value in it.knownScenes }
                     .map { it.panelSource }
                     .distinct()
-                    .joinToString(" \u00b7 ") { sourceName(it) }
             }
 
             is Filter.Subject -> {
-                "Pi photos"
+                emptyList()
             }
         }
 
-    private fun sourceName(source: PanelSource): String =
-        when (source) {
-            PanelSource.APPLE -> "Apple"
-            PanelSource.AMAZON -> "Amazon"
-            else -> "Community"
-        }
+    /** The other chips [filter] is also listed under (Coast: Sea and Beach), in chip order; empty for most filters. */
+    fun sharedWith(
+        filter: Filter,
+        chip: PanelScene,
+    ): List<PanelScene> = PanelScene.entries.filter { it != chip && it in chipsOf(filter) }
 
     /** Whether [filter] plays: its chip is on and it isn't switched off. A subject with two chips needs only one. */
     fun on(

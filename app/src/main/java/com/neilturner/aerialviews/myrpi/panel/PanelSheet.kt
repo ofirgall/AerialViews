@@ -56,6 +56,7 @@ import com.neilturner.aerialviews.R
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
 import com.neilturner.aerialviews.myrpi.description.DescriptionText
 import com.neilturner.aerialviews.myrpi.description.InfoLook
+import com.neilturner.aerialviews.myrpi.mix.FilterCounts
 import com.neilturner.aerialviews.myrpi.mix.MixFilters
 import com.neilturner.aerialviews.myrpi.music.NowPlaying
 import com.neilturner.aerialviews.myrpi.photos.PiPhotoSources
@@ -232,10 +233,12 @@ internal fun PanelSheetContent(
     music: NowPlaying? = null,
 ) {
     val sel = state.selection
+    // Sources and Filters are the same tall sheet, one swapped for the other; anything else is just the bar
+    val sheet = state.page == PanelPage.SOURCES || state.page == PanelPage.FILTERS
     Column(
         Modifier
             .fillMaxWidth()
-            .then(if (state.page != PanelPage.SOURCES) Modifier else Modifier.fillMaxHeight(0.74f))
+            .then(if (!sheet) Modifier else Modifier.fillMaxHeight(0.74f))
             .background(
                 // Dark enough behind the top line already, so text stays readable over bright photos
                 // The sheet is tall, so the top line sits near its top: the gradient darkens early
@@ -251,46 +254,50 @@ internal fun PanelSheetContent(
     ) {
         // On the bar, everything about what's playing sits above the buttons: the title, the
         // description and the source and scene, whatever lines are hidden on the playback itself
-        val onBar = state.page != PanelPage.SOURCES
+        val onBar = !sheet
         if (onBar) NowPlayingInfo(nowPlaying, music)
-        // Top line: the buttons, and on Sources what's playing beside them
-        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = if (onBar) "" else nowPlaying.title,
-                modifier = Modifier.weight(1f).padding(end = 24.dp),
-                style = panelText(18, FontWeight.SemiBold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((i, button) in PanelLayout.buttons.withIndex()) {
-                    val (icon, label, on) =
-                        when (button) {
-                            PanelButton.PAUSE -> {
-                                if (state.paused) {
-                                    Triple(R.drawable.ic_panel_play, "Paused", true)
-                                } else {
-                                    Triple(R.drawable.ic_panel_pause, "Pause", true)
+        // Top line: the buttons, and on Sources what's playing beside them. On Filters it says what is open instead
+        if (state.page == PanelPage.FILTERS) {
+            FiltersTopLine(state)
+        } else {
+            Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (onBar) "" else nowPlaying.title,
+                    modifier = Modifier.weight(1f).padding(end = 24.dp),
+                    style = panelText(18, FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((i, button) in PanelLayout.buttons.withIndex()) {
+                        val (icon, label, on) =
+                            when (button) {
+                                PanelButton.PAUSE -> {
+                                    if (state.paused) {
+                                        Triple(R.drawable.ic_panel_play, "Paused", true)
+                                    } else {
+                                        Triple(R.drawable.ic_panel_pause, "Pause", true)
+                                    }
+                                }
+
+                                PanelButton.SOURCES -> {
+                                    Triple(R.drawable.ic_panel_photo, "Sources", true)
+                                }
+
+                                PanelButton.SETTINGS -> {
+                                    Triple(R.drawable.ic_panel_description, "Settings", true)
+                                }
+
+                                PanelButton.GOOGLE_SCREENSAVER -> {
+                                    if (state.defaultSaverAvailable) {
+                                        Triple(R.drawable.ic_panel_space, "Google screensaver", true)
+                                    } else {
+                                        Triple(R.drawable.ic_panel_space, PanelState.MSG_NOT_AVAILABLE, false)
+                                    }
                                 }
                             }
-
-                            PanelButton.SOURCES -> {
-                                Triple(R.drawable.ic_panel_photo, "Sources", true)
-                            }
-
-                            PanelButton.SETTINGS -> {
-                                Triple(R.drawable.ic_panel_description, "Settings", true)
-                            }
-
-                            PanelButton.GOOGLE_SCREENSAVER -> {
-                                if (state.defaultSaverAvailable) {
-                                    Triple(R.drawable.ic_panel_space, "Google screensaver", true)
-                                } else {
-                                    Triple(R.drawable.ic_panel_space, PanelState.MSG_NOT_AVAILABLE, false)
-                                }
-                            }
-                        }
-                    PanelButtonView(icon, label, on, sel.row == PanelLayout.ROW_BUTTONS && sel.col == i)
+                        PanelButtonView(icon, label, on, sel.row == PanelLayout.ROW_BUTTONS && sel.col == i)
+                    }
                 }
             }
         }
@@ -300,13 +307,23 @@ internal fun PanelSheetContent(
 
             PanelPage.SOURCES -> SourcesPage(state)
 
+            PanelPage.FILTERS -> FiltersPage(state)
+
             // Settings is the side panel; the bar is sliding out
-            PanelPage.SETTINGS_LIST, PanelPage.SETTINGS_PAGE, PanelPage.FILTERS -> Unit
+            PanelPage.SETTINGS_LIST, PanelPage.SETTINGS_PAGE -> Unit
         }
 
         // A fixed-height line, so a message appearing doesn't move the rows
         Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
-            state.message?.let { Text(it, style = panelText(14, FontWeight.Medium, 0.8f)) }
+            // On the scene chips, with nothing else to say, the line tells where Down goes
+            val text =
+                state.message
+                    ?: if (state.page == PanelPage.SOURCES && state.selection.row == PanelLayout.ROW_SCENES) {
+                        "\u25BE Down: choose what's in ${FilterSheetLayout.chipName(PanelLayout.scenes[state.selection.col])}"
+                    } else {
+                        null
+                    }
+            text?.let { Text(it, style = panelText(14, FontWeight.Medium, 0.8f)) }
         }
     }
 }
@@ -317,9 +334,7 @@ private fun SourcesPage(state: PanelState) {
     val sel = state.selection
     Spacer(Modifier.height(16.dp))
 
-    CardRow(state, PanelLayout.videoSources, PanelLayout.ROW_VIDEOS) {
-        FiltersCard(selected = sel.row == PanelLayout.ROW_VIDEOS && sel.col == PanelLayout.COL_FILTERS)
-    }
+    CardRow(state, PanelLayout.videoSources, PanelLayout.ROW_VIDEOS)
     Spacer(Modifier.height(16.dp))
 
     CardRow(state, state.photoCards, PanelLayout.ROW_PHOTOS)
@@ -366,7 +381,6 @@ private fun CardRow(
     state: PanelState,
     cards: List<PanelSource>,
     row: Int,
-    trailing: @Composable () -> Unit = {},
 ) {
     val selectedCol = if (state.selection.row == row) state.selection.col else -1
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -382,8 +396,6 @@ private fun CardRow(
                     width = width,
                 )
             }
-            Spacer(Modifier.weight(1f))
-            trailing()
         }
     }
 }
@@ -482,6 +494,8 @@ private fun SceneChip(
     scene: PanelScene,
     chip: MixFilters.ChipState,
     selected: Boolean,
+    /** The tab whose filters are open: keeps a 2 dp underline even while the focus is in the cards. */
+    current: Boolean = false,
 ) {
     val on = chip != MixFilters.ChipState.OFF
     val (icon, name) =
@@ -499,6 +513,7 @@ private fun SceneChip(
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.height(40.dp).semantics { stateDescription = chip.word },
         fill = if (on) OnFill else OffFill,
+        underline = current,
     ) {
         Row(
             Modifier.padding(horizontal = 12.dp).fillMaxHeight().alpha(if (on) 1f else OFF_CONTENT_ALPHA),
@@ -519,25 +534,149 @@ private fun SceneChip(
     }
 }
 
-/** The last item of the video row, at its right end: a button, not a source, so no check and a "›" to say it opens a page. */
+/** The Filters sheet's top line: which scene and how many filters are on, and what each source has. */
 @Composable
-private fun FiltersCard(selected: Boolean) {
+private fun FiltersTopLine(state: PanelState) {
+    Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            FilterSheetLayout.summary(state.filterChip, state.filters),
+            modifier = Modifier.weight(1f).padding(end = 24.dp),
+            style = panelText(18, FontWeight.SemiBold),
+            maxLines = 1,
+        )
+        Text(
+            FilterSheetLayout.totals(state.sourceInfo),
+            style = panelText(14, FontWeight.Normal, 0.75f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private val GUTTER = 76.dp
+private val FILTER_CARD_HEIGHT = 56.dp
+
+/**
+ * The tabs (the seven chips) and under the open one its filters: a Videos row of tags and a Photos grid of
+ * subjects, five to a row. The photo block always has two rows of room, so the tabs don't move between scenes.
+ */
+@Composable
+private fun FiltersPage(state: PanelState) {
+    val chip = state.filterChip
+    val sel = state.filterSel
+    val choice = state.filters
+    Spacer(Modifier.height(16.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (scene in PanelLayout.scenes) {
+            SceneChip(
+                scene = scene,
+                chip = state.chipState(scene),
+                selected = sel.row == FilterSheetLayout.ROW_TABS && scene == chip,
+                current = scene == chip,
+            )
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+
+    val videos = FilterSheetLayout.videoRow(chip)
+    Row(Modifier.height(FILTER_CARD_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
+        GutterLabel("Videos")
+        if (videos.isEmpty()) {
+            EmptyRow(FilterSheetLayout.emptyVideos(chip))
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                videos.forEachIndexed { i, tag ->
+                    FilterCard(
+                        label = MixFilters.label(tag),
+                        line = FilterSheetLayout.tagLine(tag, state.sourcesOn, state.filterCounts),
+                        on = MixFilters.on(choice, tag),
+                        selected = sel.row == FilterSheetLayout.ROW_VIDEOS && sel.col == i,
+                        width = 252.dp,
+                    )
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+
+    val rows = FilterSheetLayout.photoRows(chip)
+    val photosAvailable = state.info(PanelSource.PhotosPlaceholder).available
+    Column(Modifier.height(FILTER_CARD_HEIGHT * 2 + 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (rows.isEmpty()) {
+            Row(Modifier.height(FILTER_CARD_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
+                GutterLabel("Photos")
+                EmptyRow(FilterSheetLayout.emptyPhotos(chip))
+            }
+        }
+        rows.forEachIndexed { r, subjects ->
+            Row(Modifier.height(FILTER_CARD_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
+                if (r == 0) GutterLabel("Photos") else Spacer(Modifier.width(GUTTER))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    subjects.forEachIndexed { i, subject ->
+                        FilterCard(
+                            label = MixFilters.label(subject),
+                            line = FilterSheetLayout.subjectLine(subject, chip, state.filterCounts, photosAvailable),
+                            on = MixFilters.on(choice, subject),
+                            selected = sel.row == FilterSheetLayout.ROW_PHOTOS + r && sel.col == i,
+                            width = 148.dp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+    // The sheet's height is fixed: this spare keeps the message line where it is on Sources
+    Spacer(Modifier.height(12.dp))
+}
+
+@Composable
+private fun GutterLabel(text: String) {
+    Text(text, modifier = Modifier.width(GUTTER), style = panelText(13, FontWeight.Medium, 0.7f), maxLines = 1)
+}
+
+@Composable
+private fun EmptyRow(text: String) {
+    Text(text, style = panelText(13, FontWeight.Normal, 0.55f), maxLines = 1)
+}
+
+/** One filter: on = filled with a check at the top right, off = faint. The second line is a count or says why it is idle. */
+@Composable
+private fun FilterCard(
+    label: String,
+    line: FilterSheetLayout.Line,
+    on: Boolean,
+    selected: Boolean,
+    width: Dp,
+) {
     Selectable(
         selected = selected,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.width(CARD_WIDTH + 40.dp).height(84.dp),
-        fill = OffFill,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.width(width).height(FILTER_CARD_HEIGHT),
+        fill = if (on) OnFill else OffFill,
     ) {
-        Row(
-            Modifier.fillMaxSize().padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            PanelIcon(R.drawable.ic_panel_tune, 30)
-            Column {
-                Text("Advanced filters", style = panelText(17, FontWeight.SemiBold), maxLines = 1)
-                Text("Tags and photo subjects \u203A", style = panelText(13, FontWeight.Normal, 0.75f), maxLines = 1)
+        Box(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+            Column(
+                Modifier.fillMaxHeight().alpha(if (on) 1f else OFF_CONTENT_ALPHA),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    label,
+                    modifier = Modifier.padding(end = 22.dp),
+                    style = panelText(16, FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (line.link) PanelIcon(R.drawable.ic_panel_link, 12)
+                    Text(
+                        line.text,
+                        style = panelText(12, FontWeight.Normal, if (line.dim) 0.5f else 0.75f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
+            if (on) PanelIcon(R.drawable.ic_panel_check, 18, Modifier.align(Alignment.TopEnd).padding(top = 6.dp))
         }
     }
 }
@@ -558,6 +697,7 @@ private fun Selectable(
     modifier: Modifier,
     fill: Color,
     scaleOnSelect: Boolean = true,
+    underline: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val scale by animateFloatAsState(if (selected && scaleOnSelect) SELECTED_SCALE else 1f, tween(SELECT_MS), label = "scale")
@@ -572,6 +712,17 @@ private fun Selectable(
         contentAlignment = Alignment.CenterStart,
     ) {
         content()
+        if (underline) {
+            Box(
+                Modifier
+                    .align(
+                        Alignment.BottomCenter,
+                    ).padding(bottom = 4.dp)
+                    .width(24.dp)
+                    .height(2.dp)
+                    .background(Color.White, RoundedCornerShape(1.dp)),
+            )
+        }
     }
 }
 
@@ -631,6 +782,67 @@ private fun PanelPreview() {
                     source = "Apple",
                     scene = "Aerial",
                 ),
+        )
+    }
+}
+
+private val previewInfo =
+    mapOf(
+        PanelSource.APPLE to SourceInfo(98),
+        PanelSource.AMAZON to SourceInfo(40),
+        PanelSource.COMMUNITY to SourceInfo(12),
+        PanelSource.PhotosPlaceholder to SourceInfo(50),
+    )
+
+private val previewCounts =
+    FilterCounts(
+        tags =
+            mapOf(
+                "NATURE" to mapOf(PanelSource.APPLE to 61, PanelSource.AMAZON to 22, PanelSource.COMMUNITY to 9),
+                "COUNTRYSIDE" to mapOf(PanelSource.APPLE to 14, PanelSource.COMMUNITY to 3),
+                "WATERFALL" to mapOf(PanelSource.COMMUNITY to 2),
+            ),
+        subjects = mapOf("mountains" to 23, "lakes" to 8, "waterfalls" to 4, "forest" to 11, "desert" to 6, "coast" to 17),
+    )
+
+@Preview(widthDp = 960, heightDp = 540, backgroundColor = 0xFF3A5F7A, showBackground = true)
+@Composable
+private fun FiltersNaturePreview() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        PanelSheetContent(
+            state =
+                PanelState(
+                    open = true,
+                    page = PanelPage.FILTERS,
+                    filterChip = PanelScene.NATURE,
+                    filterSel = PanelSelection(FilterSheetLayout.ROW_VIDEOS, 1),
+                    sourcesOn = PanelSource.videos.toSet(),
+                    sourceInfo = previewInfo,
+                    filterCounts = previewCounts,
+                    tagsOff = setOf("WATERFALL"),
+                    subjectsOff = setOf("waterfalls", "sky"),
+                ),
+            nowPlaying = DescriptionText(),
+        )
+    }
+}
+
+@Preview(widthDp = 960, heightDp = 540, backgroundColor = 0xFF3A5F7A, showBackground = true)
+@Composable
+private fun FiltersAbstractPreview() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        PanelSheetContent(
+            state =
+                PanelState(
+                    open = true,
+                    page = PanelPage.FILTERS,
+                    filterChip = PanelScene.ABSTRACT,
+                    filterSel = FilterSheetLayout.tabs,
+                    sourcesOn = setOf(PanelSource.APPLE),
+                    sourceInfo = previewInfo,
+                    filterCounts = previewCounts,
+                ),
+            nowPlaying = DescriptionText(),
         )
     }
 }

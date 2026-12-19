@@ -249,6 +249,70 @@ internal class MixCountsTest {
     }
 
     @Test
+    fun `filter counts are per source that is on, from its own time of day`() {
+        val on = PanelSource.videos.toSet() + PanelSource.Photo("bing")
+        val c = MixCounts.filterCounts(catalog, on, tod)
+        assertEquals(mapOf(PanelSource.APPLE to 1), c.tags.getValue("NATURE").filterKeys { it == PanelSource.APPLE })
+        assertEquals(2, c.tags.getValue("CITY")[PanelSource.APPLE])
+        assertEquals(1, c.tags.getValue("CITY")[PanelSource.AMAZON])
+        assertEquals(1, c.tags.getValue("BEACH")[PanelSource.COMMUNITY])
+        // Community adds its two collections
+        assertEquals(1, c.tags.getValue("SEA")[PanelSource.COMMUNITY])
+        assertEquals(1, c.tags.getValue("FIRE")[PanelSource.AMAZON])
+        // Apple has no waterfalls, and doesn't know the tag
+        assertNull(c.tags.getValue("WATERFALL")[PanelSource.APPLE])
+        val day = tod + (VideoSource.APPLE to setOf("DAY"))
+        assertNull(
+            MixCounts
+                .filterCounts(catalog, on, day)
+                .tags
+                .getValue("NATURE")[PanelSource.APPLE]
+                ?.takeIf { it > 0 },
+        )
+        assertEquals(2, MixCounts.filterCounts(catalog, on, day).tags.getValue("CITY")[PanelSource.APPLE])
+    }
+
+    @Test
+    fun `filter counts leave out sources that are off, and sources not loaded`() {
+        val c = MixCounts.filterCounts(catalog, setOf(PanelSource.APPLE), tod)
+        assertEquals(setOf(PanelSource.APPLE), c.tags.getValue("CITY").keys)
+        assertTrue(c.tags.getValue("FIRE").isEmpty())
+        val partial =
+            MixCounts.filterCounts(
+                MixCatalog(videos = mapOf(VideoSource.APPLE to listOf(v("CITY")))),
+                PanelSource.videos.toSet(),
+                tod,
+            )
+        assertEquals(setOf(PanelSource.APPLE), partial.tags.getValue("CITY").keys)
+    }
+
+    @Test
+    fun `filter counts of photos sum the subject over the Pi sources that are on`() {
+        val photos =
+            catalog.copy(
+                piPhotos =
+                    listOf(
+                        PiPhoto(url = "a", source = "bing", subjects = listOf("coast", "Lakes")),
+                        PiPhoto(url = "b", source = "bing", subjects = listOf("coast", "coast")),
+                        PiPhoto(url = "c", source = "nasa", subjects = listOf("coast")),
+                    ),
+            )
+        val both = MixCounts.filterCounts(photos, setOf(PanelSource.Photo("bing"), PanelSource.Photo("nasa")), tod)
+        assertEquals(3, both.subjects?.get("coast"))
+        assertEquals(1, both.subjects?.get("lakes"))
+        val bing = MixCounts.filterCounts(photos, setOf(PanelSource.Photo("bing")), tod)
+        assertEquals(2, bing.subjects?.get("coast"))
+        assertEquals(emptyMap<String, Int>(), MixCounts.filterCounts(photos, PanelSource.videos.toSet(), tod).subjects)
+    }
+
+    @Test
+    fun `filter counts are unknown until the lists are loaded`() {
+        val c = MixCounts.filterCounts(MixCatalog(), PanelSource.videos.toSet(), tod)
+        assertTrue(c.tags.getValue("CITY").isEmpty())
+        assertNull(c.subjects)
+    }
+
+    @Test
     fun `counts stay unknown until the lists are loaded`() {
         val info = MixCounts.sourceInfo(MixCatalog(), setOf(PanelScene.CITY), tod)
         assertNull(info.getValue(PanelSource.APPLE).count)

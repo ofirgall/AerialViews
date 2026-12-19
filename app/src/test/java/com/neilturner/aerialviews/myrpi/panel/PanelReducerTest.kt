@@ -8,6 +8,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
 import com.neilturner.aerialviews.myrpi.description.Preview
+import com.neilturner.aerialviews.myrpi.mix.MixFilters
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -67,18 +68,16 @@ class PanelReducerTest {
         s = s.press(KEY_L).state
         assertEquals(0, s.selection.col)
         repeat(5) { s = s.press(KEY_R).state }
-        assertEquals(PanelSelection(1, 3), s.selection)
+        assertEquals(PanelSelection(1, 2), s.selection)
         s = s.at(2, 0).press(KEY_L).state
         assertEquals(PanelSelection(2, 0), s.selection)
         repeat(6) { s = s.press(KEY_R).state }
         assertEquals(PanelSelection(2, 4), s.selection)
         s = s.at(3, 6).press(KEY_R).state
         assertEquals(PanelSelection(3, 6), s.selection)
-        // The video row ends with the Advanced filters button, one column after Community
+        // The video row ends at Community
         s = s.at(1, 2).press(KEY_R).state
-        assertEquals(PanelSelection(1, 3), s.selection)
-        s = s.press(KEY_R).state
-        assertEquals(PanelSelection(1, 3), s.selection)
+        assertEquals(PanelSelection(1, 2), s.selection)
         s = s.at(0, 0).press(KEY_L).state
         assertEquals(PanelSelection(0, 0), s.selection)
         s = s.at(0, 3).press(KEY_R).state
@@ -99,12 +98,8 @@ class PanelReducerTest {
         )
         repeat(3) { s = s.press(KEY_D).state }
         assertEquals(PanelLayout.ROW_SCENES, s.selection.row)
-        assertEquals(
-            PanelLayout.ROW_SCENES,
-            s
-                .press(KEY_D)
-                .state.selection.row,
-        )
+        // Down from the scene chips opens Filters rather than stopping
+        assertEquals(PanelPage.FILTERS, s.press(KEY_D).state.page)
         assertEquals(
             PanelLayout.ROW_PHOTOS,
             s
@@ -699,9 +694,6 @@ class PanelReducerTest {
     @Test
     fun `every page has at most seven rows`() {
         for (c in AppearanceSettings.categories) assertTrue(c.settings.size <= 7, c.id)
-        // Advanced filters is the one page that scrolls, and it is not in the Settings list
-        assertEquals(emptyList<String>(), AppearanceSettings.categories.filter { it.scrolls }.map { it.id })
-        assertTrue(AppearanceSettings.filtersPage.scrolls)
     }
 
     // --- Settings: changing values ---
@@ -1117,6 +1109,257 @@ class PanelReducerTest {
         assertEquals(PanelPage.SETTINGS_PAGE, first.page)
         val second = rawOpen(first.go(KEY_BACK, KEY_BACK, KEY_BACK, KEY_BACK), now = 62_000)
         assertEquals(PanelPage.BAR, second.page)
+    }
+
+    // --- Filters: the sheet of tabs and cards under the scene chips ---
+
+    /** The Sources sheet with the focus on [scene]'s chip. */
+    private fun onChip(
+        scene: PanelScene,
+        base: PanelState = PanelState(),
+    ) = opened(base).at(PanelLayout.ROW_SCENES, scene.ordinal)
+
+    /** Filters open on [scene]'s tab. */
+    private fun tab(
+        scene: PanelScene,
+        base: PanelState = PanelState(),
+    ) = onChip(scene, base).go(KEY_D)
+
+    private fun PanelState.card(
+        row: Int,
+        col: Int,
+    ) = copy(filterSel = PanelSelection(row, col))
+
+    private fun PanelState.item() = (selectedItem as PanelItem.Filter).filter
+
+    @Test
+    fun `Down on a scene chip opens its filters on its tab, from every chip`() {
+        for (scene in PanelScene.entries) {
+            val s = tab(scene)
+            assertEquals(PanelPage.FILTERS, s.page, scene.name)
+            assertEquals(scene, s.filterChip)
+            assertEquals(PanelSelection(0, 0), s.filterSel)
+            assertEquals(PanelItem.Scene(scene), s.selectedItem)
+            // The same bottom sheet, not the side panel
+            assertEquals(PanelSurface.BAR, s.surface)
+        }
+    }
+
+    @Test
+    fun `Up on the tabs and Back from anywhere return to the same chip on Sources`() {
+        val home = PanelSelection(PanelLayout.ROW_SCENES, PanelScene.CITY.ordinal)
+        val up = tab(PanelScene.CITY).go(KEY_U)
+        assertEquals(PanelPage.SOURCES, up.page)
+        assertEquals(home, up.selection)
+        assertEquals(home, tab(PanelScene.CITY).go(KEY_BACK).selection)
+        // From a card, Back also goes straight to the chip
+        val deep = tab(PanelScene.NATURE).go(KEY_D, KEY_D, KEY_R, KEY_D)
+        assertTrue(deep.filterSel.row > 0)
+        val back = deep.go(KEY_BACK)
+        assertEquals(PanelPage.SOURCES, back.page)
+        assertEquals(PanelSelection(PanelLayout.ROW_SCENES, PanelScene.NATURE.ordinal), back.selection)
+        // then the bar, then closed
+        assertEquals(PanelPage.BAR, back.go(KEY_BACK).page)
+        assertFalse(
+            back
+                .go(KEY_BACK)
+                .press(KEY_BACK)
+                .state.open,
+        )
+        // and Sources then Down again opens the same scene
+        assertEquals(PanelScene.NATURE, back.go(KEY_D).filterChip)
+    }
+
+    @Test
+    fun `Left and Right on the tabs swap the scene and stop at the ends`() {
+        var s = tab(PanelScene.NATURE)
+        s = s.go(KEY_L)
+        assertEquals(PanelScene.NATURE, s.filterChip)
+        s = s.go(KEY_R)
+        assertEquals(PanelScene.SEA, s.filterChip)
+        assertEquals(PanelSelection(0, 0), s.filterSel)
+        repeat(9) { s = s.go(KEY_R) }
+        assertEquals(PanelScene.ABSTRACT, s.filterChip)
+        assertEquals(PanelPage.FILTERS, s.page)
+        // Back lands on the chip last shown
+        assertEquals(PanelScene.ABSTRACT.ordinal, s.go(KEY_BACK).selection.col)
+    }
+
+    @Test
+    fun `OK on a tab is the chip's group switch`() {
+        val off = tab(PanelScene.NATURE).press(KEY_OK)
+        assertEquals(MixFilters.ChipState.OFF, off.state.chipState(PanelScene.NATURE))
+        assertEquals(listOf(PanelEffect.ScenesChanged(off.state.scenesOn, off.state.tagsOff, off.state.subjectsOff)), off.effects)
+        val on = off.state.press(KEY_OK)
+        assertEquals(MixFilters.ChipState.ON, on.state.chipState(PanelScene.NATURE))
+        assertEquals(PanelPage.FILTERS, on.state.page)
+        // The same press works on an off chip reached by the tabs
+        assertEquals(MixFilters.ChipState.ON, tab(PanelScene.CITY).go(KEY_OK).chipState(PanelScene.CITY))
+    }
+
+    @Test
+    fun `Down from a tab goes to the first card of the first row that has any`() {
+        assertEquals(PanelSelection(1, 0), tab(PanelScene.NATURE).go(KEY_D).filterSel)
+        assertEquals(MixFilters.Filter.Tag("NATURE"), tab(PanelScene.NATURE).go(KEY_D).item())
+        // Aerial has no video tags: its first card is the first photo
+        assertEquals(PanelSelection(2, 0), tab(PanelScene.AERIAL).go(KEY_D).filterSel)
+        assertEquals(MixFilters.Filter.Subject("aerial"), tab(PanelScene.AERIAL).go(KEY_D).item())
+        // Abstract has no photos
+        assertEquals(PanelSelection(1, 0), tab(PanelScene.ABSTRACT).go(KEY_D).filterSel)
+        assertEquals(MixFilters.Filter.Tag("PATTERNS"), tab(PanelScene.ABSTRACT).go(KEY_D).item())
+    }
+
+    @Test
+    fun `OK on a card switches that filter and the chip follows`() {
+        val s = tab(PanelScene.NATURE).go(KEY_D, KEY_R)
+        assertEquals(MixFilters.Filter.Tag("COUNTRYSIDE"), s.item())
+        val r = s.press(KEY_OK)
+        assertEquals(setOf("COUNTRYSIDE"), r.state.tagsOff)
+        assertEquals(MixFilters.ChipState.PARTLY, r.state.chipState(PanelScene.NATURE))
+        assertEquals(1, r.effects.size)
+        assertEquals(PanelPage.FILTERS, r.state.page)
+        assertEquals(s.filterSel, r.state.filterSel)
+        // OK again switches it back on
+        assertEquals(
+            emptySet<String>(),
+            r.state
+                .press(KEY_OK)
+                .state.tagsOff,
+        )
+        // The last filter of a chip off turns the chip off
+        val withAbstract = PanelState(scenesOn = PanelState().scenesOn + PanelScene.ABSTRACT)
+        var abstract = tab(PanelScene.ABSTRACT, withAbstract).go(KEY_D, KEY_OK, KEY_R, KEY_OK)
+        assertEquals(MixFilters.ChipState.OFF, abstract.chipState(PanelScene.ABSTRACT))
+        abstract = abstract.go(KEY_U, KEY_U)
+        assertEquals(PanelPage.SOURCES, abstract.page)
+    }
+
+    @Test
+    fun `Left and Right in a card row stop at its ends`() {
+        var s = tab(PanelScene.NATURE).go(KEY_D)
+        s = s.go(KEY_L)
+        assertEquals(PanelSelection(1, 0), s.filterSel)
+        repeat(5) { s = s.go(KEY_R) }
+        assertEquals(PanelSelection(1, 2), s.filterSel)
+        // Second photo row has four cards
+        s = s.card(3, 0)
+        repeat(6) { s = s.go(KEY_R) }
+        assertEquals(PanelSelection(3, 3), s.filterSel)
+    }
+
+    @Test
+    fun `Up and Down snap between videos and photos by column`() {
+        val nature = tab(PanelScene.NATURE)
+        for ((v, p) in listOf(0 to 0, 1 to 2, 2 to 4)) {
+            assertEquals(PanelSelection(2, p), nature.card(1, v).go(KEY_D).filterSel, "video $v")
+        }
+        for ((p, v) in listOf(0 to 0, 1 to 1, 2 to 1, 3 to 2, 4 to 2)) {
+            assertEquals(PanelSelection(1, v), nature.card(2, p).go(KEY_U).filterSel, "photo $p")
+        }
+        // Row 1 to row 2 keeps the column, clamped to the last
+        assertEquals(PanelSelection(3, 2), nature.card(2, 2).go(KEY_D).filterSel)
+        assertEquals(PanelSelection(3, 3), nature.card(2, 4).go(KEY_D).filterSel)
+        // Down from the last row stays
+        assertEquals(PanelSelection(3, 3), nature.card(3, 3).go(KEY_D).filterSel)
+    }
+
+    @Test
+    fun `Down then Up returns home, even when the column was clamped or snapped`() {
+        val nature = tab(PanelScene.NATURE)
+        for (v in 0..2) assertEquals(PanelSelection(1, v), nature.card(1, v).go(KEY_D, KEY_U).filterSel, "video $v")
+        for (p in 0..4) {
+            assertEquals(PanelSelection(2, p), nature.card(2, p).go(KEY_D, KEY_U).filterSel, "photo $p down")
+            assertEquals(PanelSelection(2, p), nature.card(2, p).go(KEY_U, KEY_D).filterSel, "photo $p up")
+        }
+        // photo 4 down to row 2 (col 3), up again: col 4
+        assertEquals(PanelSelection(2, 4), nature.card(2, 4).go(KEY_D, KEY_U).filterSel)
+        // photo 3 up to video 2, down again: photo 3
+        assertEquals(PanelSelection(2, 3), nature.card(2, 3).go(KEY_U, KEY_D).filterSel)
+        // A sideways move forgets the old column: video 1 is over photo 2
+        assertEquals(PanelSelection(2, 2), nature.card(2, 3).go(KEY_U, KEY_L, KEY_D).filterSel)
+    }
+
+    @Test
+    fun `Up from the first card row goes to the tabs and empty rows are skipped`() {
+        assertEquals(PanelSelection(0, 0), tab(PanelScene.NATURE).go(KEY_D, KEY_U).filterSel)
+        // Aerial: Up from the photo row skips the empty video row
+        assertEquals(PanelSelection(0, 0), tab(PanelScene.AERIAL).go(KEY_D, KEY_U).filterSel)
+        assertEquals(PanelPage.FILTERS, tab(PanelScene.AERIAL).go(KEY_D, KEY_U).page)
+        // Abstract: Down from the video row has nowhere to go
+        assertEquals(PanelSelection(1, 1), tab(PanelScene.ABSTRACT).go(KEY_D, KEY_R, KEY_D).filterSel)
+    }
+
+    @Test
+    fun `Coast is one switch drawn under Sea and Beach`() {
+        val sea = tab(PanelScene.SEA).go(KEY_D, KEY_D)
+        assertEquals(MixFilters.Filter.Subject("coast"), sea.item())
+        val off = sea.go(KEY_OK)
+        assertEquals(setOf("coast"), off.subjectsOff)
+        assertEquals(MixFilters.ChipState.PARTLY, off.chipState(PanelScene.SEA))
+        // Beach's tab shows the same: its check turns to a dash at once
+        assertEquals(MixFilters.ChipState.PARTLY, off.chipState(PanelScene.BEACH))
+        val beach = off.go(KEY_U, KEY_U, KEY_R).card(0, 0).go(KEY_D, KEY_D)
+        assertEquals(PanelScene.BEACH, beach.filterChip)
+        assertEquals(MixFilters.Filter.Subject("coast"), beach.item())
+        assertFalse(MixFilters.on(beach.filters, beach.item()))
+        // Switching it on from Beach brings it back under Sea
+        val back = beach.go(KEY_OK)
+        assertEquals(MixFilters.ChipState.ON, back.chipState(PanelScene.SEA))
+        assertEquals(MixFilters.ChipState.ON, back.chipState(PanelScene.BEACH))
+    }
+
+    @Test
+    fun `each scene remembers its card for the session`() {
+        var s = tab(PanelScene.NATURE).go(KEY_D, KEY_D, KEY_R, KEY_R)
+        assertEquals(PanelSelection(2, 2), s.filterSel)
+        s = s.go(KEY_U, KEY_U) // video row, then the tabs
+        assertEquals(PanelSelection(0, 0), s.filterSel)
+        s = s.go(KEY_R, KEY_D) // Sea: first card
+        assertEquals(PanelSelection(1, 0), s.filterSel)
+        s = s.go(KEY_U, KEY_L, KEY_D) // Nature again: the remembered card
+        assertEquals(PanelScene.NATURE, s.filterChip)
+        assertEquals(PanelSelection(1, 1), s.filterSel)
+        // It survives Back to Sources and in again
+        s = s.go(KEY_BACK, KEY_D, KEY_D)
+        assertEquals(PanelSelection(1, 1), s.filterSel)
+        // and is forgotten by a fresh open
+        val closed = s.go(KEY_BACK, KEY_BACK, KEY_BACK)
+        assertFalse(closed.open)
+        val fresh = rawOpen(closed, now = 500_000).copy(page = PanelPage.SOURCES).at(PanelLayout.ROW_SCENES, 0).go(KEY_D, KEY_D)
+        assertEquals(PanelSelection(1, 0), fresh.filterSel)
+    }
+
+    @Test
+    fun `an idle close inside Filters resumes on the same scene and card`() {
+        val s = tab(PanelScene.SEA).go(KEY_D, KEY_D)
+        val closed = s.tick(60_000)
+        assertFalse(closed.open)
+        assertEquals(PanelScene.SEA, closed.resume?.filterChip)
+        assertEquals(PanelSelection(2, 0), closed.resume?.filterSel)
+        val again = rawOpen(closed, now = 61_000)
+        assertEquals(PanelPage.FILTERS, again.page)
+        assertEquals(PanelScene.SEA, again.filterChip)
+        assertEquals(PanelSelection(2, 0), again.filterSel)
+        assertEquals(MixFilters.Filter.Subject("coast"), again.item())
+        // Filters has the long idle limit
+        assertTrue(s.open)
+        assertTrue(s.tick(59_000).open)
+    }
+
+    @Test
+    fun `closing from Filters reports changed scenes like Sources does`() {
+        val s = tab(PanelScene.CITY).go(KEY_OK)
+        val close = s.backOut()
+        assertEquals(PanelEffect.Close(changedSources = false, changedScenes = true), close.effects.single())
+    }
+
+    @Test
+    fun `the counts event replaces the filter counts`() {
+        val counts =
+            com.neilturner.aerialviews.myrpi.mix
+                .FilterCounts(subjects = mapOf("coast" to 17))
+        val s = PanelReducer.reduce(PanelState(), PanelEvent.FilterCountsChanged(counts)).state
+        assertEquals(counts, s.filterCounts)
     }
 
     // --- The surface and the preview ---

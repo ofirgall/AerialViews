@@ -81,8 +81,7 @@ internal fun SettingsPanel(stateFlow: StateFlow<PanelState>) {
 
 @Composable
 internal fun SettingsPanelContent(state: PanelState) {
-    val onFilters = state.page == PanelPage.FILTERS
-    val onPage = state.page == PanelPage.SETTINGS_PAGE || onFilters
+    val onPage = state.page == PanelPage.SETTINGS_PAGE
     val title = if (onPage) state.openCategory.title else "Settings"
     Column(
         Modifier
@@ -101,26 +100,15 @@ internal fun SettingsPanelContent(state: PanelState) {
     ) {
         // The breadcrumb line is always there, so the title doesn't move between the list and a page
         Text(
-            if (onFilters) {
-                "\u2039 Sources"
-            } else if (onPage) {
-                "\u2039 Settings"
-            } else {
-                ""
-            },
+            if (onPage) "\u2039 Settings" else "",
             modifier = Modifier.height(18.dp),
             style = panelText(13, FontWeight.Normal, 0.7f),
             maxLines = 1,
         )
         Text(title, modifier = Modifier.height(28.dp), style = panelText(20, FontWeight.SemiBold), maxLines = 1)
         Spacer(Modifier.height(12.dp))
-        if (onFilters) {
-            FilterPage(state, Modifier.weight(1f))
-            Spacer(Modifier.height(8.dp))
-        } else {
-            if (onPage) CategoryPage(state) else CategoryList(state)
-            Spacer(Modifier.weight(1f))
-        }
+        if (onPage) CategoryPage(state) else CategoryList(state)
+        Spacer(Modifier.weight(1f))
         Text(SettingsHints.of(state), style = panelText(13, FontWeight.Normal, 0.6f), maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -180,74 +168,9 @@ private fun CategoryPage(state: PanelState) {
                 ActionRow(setting.label, setting.actionText, focused)
             }
 
-            // Drawn by FilterPage, never here
             else -> {
                 Unit
             }
-        }
-    }
-}
-
-/**
- * The Advanced filters page: the one page that scrolls. Each chip's name is a heading over its rows;
- * [FilterPageLayout] says how far to scroll so the focused row, and its heading when it is the group's
- * first, stay in view.
- */
-@Composable
-private fun FilterPage(
-    state: PanelState,
-    modifier: Modifier,
-) {
-    val rows = remember { AppearanceSettings.filtersPage.settings.filterIsInstance<MixFilters.Row>() }
-    val entries = remember(rows) { FilterPageLayout.entries(rows) }
-    val choice = state.filters
-    BoxWithConstraints(modifier.fillMaxWidth().clipToBounds()) {
-        var top by remember { mutableFloatStateOf(0f) }
-        val target = FilterPageLayout.top(entries, state.settingsRow, top, maxHeight.value)
-        SideEffect { top = target }
-        val shown by animateDpAsState(target.dp, tween(SELECT_MS), label = "filterScroll")
-        Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).offset(y = -shown)) {
-            for (entry in entries) {
-                when (entry) {
-                    is FilterPageLayout.Entry.Heading -> {
-                        Text(
-                            PiPhotoScenes.chipLabel(MixScenes.name(entry.chip)),
-                            modifier = Modifier.height(FilterPageLayout.HEADING_DP.dp).padding(start = 12.dp, top = 10.dp),
-                            style = panelText(13, FontWeight.SemiBold, 0.7f),
-                            maxLines = 1,
-                        )
-                    }
-
-                    is FilterPageLayout.Entry.Item -> {
-                        val row = rows[entry.index]
-                        FilterRow(
-                            label = MixFilters.label(row.filter),
-                            affects = MixFilters.affects(row.filter),
-                            on = MixFilters.on(choice, row.filter),
-                            focused = state.settingsRow == entry.index,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** A switch row with the sources it affects on a second, small line. */
-@Composable
-private fun FilterRow(
-    label: String,
-    affects: String,
-    on: Boolean,
-    focused: Boolean,
-) {
-    FocusFrame(focused, Modifier.fillMaxWidth().height(FilterPageLayout.ROW_DP.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(label, style = panelText(16, FontWeight.Medium), maxLines = 1)
-                Text(affects, style = panelText(12, FontWeight.Normal, 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            SwitchKnob(on)
         }
     }
 }

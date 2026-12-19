@@ -1,6 +1,7 @@
 package com.neilturner.aerialviews.myrpi.panel
 
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
+import com.neilturner.aerialviews.myrpi.mix.FilterCounts
 import com.neilturner.aerialviews.myrpi.mix.MixFilters
 
 /**
@@ -36,9 +37,9 @@ enum class PanelScene { NATURE, SEA, BEACH, CITY, SPACE, AERIAL, ABSTRACT }
 enum class PanelButton { PAUSE, SOURCES, SETTINGS, GOOGLE_SCREENSAVER }
 
 /**
- * What is open. BAR is just the bar. SOURCES is the bottom sheet under the bar. SETTINGS_LIST and
- * SETTINGS_PAGE are the right side panel (the category list, and one category's rows), and so is FILTERS,
- * the Advanced filters page opened from the Sources sheet; the bar is not on screen then.
+ * What is open. BAR is just the bar. SOURCES is the bottom sheet under the bar, and so is FILTERS, the
+ * same sheet showing one scene's filters, opened by Down from the scene chips. SETTINGS_LIST and
+ * SETTINGS_PAGE are the right side panel (the category list, and one category's rows); the bar is not on screen then.
  */
 enum class PanelPage { BAR, SOURCES, SETTINGS_LIST, SETTINGS_PAGE, FILTERS }
 
@@ -64,8 +65,10 @@ sealed interface PanelItem {
         val index: Int,
     ) : PanelItem
 
-    /** The last item of the Sources sheet's video row: opens the Advanced filters page. */
-    data object AdvancedFilters : PanelItem
+    /** A card of the Filters sheet. */
+    data class Filter(
+        val filter: MixFilters.Filter,
+    ) : PanelItem
 
     /** A row of a category page: an [AppearanceSettings.Stepped] or [AppearanceSettings.Toggle]. */
     data class Setting(
@@ -89,6 +92,9 @@ data class PanelResume(
     val selection: PanelSelection,
     val category: Int,
     val row: Int,
+    /** On the Filters page: the scene whose filters were open and the place in them (row 0 = the tabs). */
+    val filterChip: PanelScene = PanelScene.NATURE,
+    val filterSel: PanelSelection = FilterSheetLayout.tabs,
     /** When the panel closed. */
     val at: Long,
 )
@@ -98,12 +104,6 @@ object PanelLayout {
     const val ROW_VIDEOS = 1
     const val ROW_PHOTOS = 2
     const val ROW_SCENES = 3
-
-    /** The video row's last column: the Advanced filters button, after the video cards. */
-    val COL_FILTERS: Int get() = PanelSource.videos.size
-
-    /** The key of the Advanced filters page's row in [PanelState.rowMemory]; a category's is its index. */
-    const val FILTERS_ROW_KEY = -1
 
     val buttons = PanelButton.entries
     val videoSources = PanelSource.videos
@@ -122,7 +122,7 @@ object PanelLayout {
         when {
             row == ROW_BUTTONS -> buttons.size
             page != PanelPage.SOURCES -> 1
-            row == ROW_VIDEOS -> videoSources.size + 1
+            row == ROW_VIDEOS -> videoSources.size
             row == ROW_PHOTOS -> photoCards
             else -> scenes.size
         }
@@ -161,6 +161,15 @@ data class PanelState(
             PanelScene.SPACE,
             PanelScene.AERIAL,
         ),
+    /** The Filters sheet: the scene whose filters show, and the place in them: row 0 the tabs, then the cards (see [FilterSheetLayout]). */
+    val filterChip: PanelScene = PanelScene.NATURE,
+    val filterSel: PanelSelection = FilterSheetLayout.tabs,
+    /** Where Up and Down aim after a vertical move in the cards, in photo columns; null after a sideways move. */
+    val filterWantCol: Int? = null,
+    /** The card each scene had focused when its cards were last left, this session. */
+    val filterMemory: Map<PanelScene, PanelSelection> = emptyMap(),
+    /** What the cards say under their names. */
+    val filterCounts: FilterCounts = FilterCounts(),
     /** Video tags (`SceneType` names) and photo subjects switched off under the chips that are on; see [MixFilters]. */
     val tagsOff: Set<String> = emptySet(),
     val subjectsOff: Set<String> = emptySet(),
@@ -205,7 +214,7 @@ data class PanelState(
     fun rowSize(row: Int): Int = PanelLayout.rowSize(page, row, photoCards.size)
 
     val surface: PanelSurface
-        get() = if (page == PanelPage.BAR || page == PanelPage.SOURCES) PanelSurface.BAR else PanelSurface.SIDE
+        get() = if (page == PanelPage.SETTINGS_LIST || page == PanelPage.SETTINGS_PAGE) PanelSurface.SIDE else PanelSurface.BAR
 
     /**
      * True for a row whose setting has no effect right now, so the page draws it faint (it stays focusable): the Clock page's
@@ -238,12 +247,11 @@ data class PanelState(
             }
         }
 
-    /** The open page's category: Advanced filters, or the one chosen in the Settings list. */
-    val openCategory: AppearanceSettings.Category
-        get() = if (page == PanelPage.FILTERS) AppearanceSettings.filtersPage else AppearanceSettings.categories[category]
+    /** The open page's category: the one chosen in the Settings list. */
+    val openCategory: AppearanceSettings.Category get() = AppearanceSettings.categories[category]
 
     /** Where the open page keeps its selected row in [rowMemory]. */
-    val rowKey: Int get() = if (page == PanelPage.FILTERS) PanelLayout.FILTERS_ROW_KEY else category
+    val rowKey: Int get() = category
 
     /** The rows of the open category page. */
     val categoryRows: List<Any> get() = openCategory.settings
@@ -257,13 +265,34 @@ data class PanelState(
     val selectedItem: PanelItem
         get() =
             when {
-                page == PanelPage.SETTINGS_LIST -> PanelItem.Category(category)
-                page == PanelPage.SETTINGS_PAGE || page == PanelPage.FILTERS -> PanelItem.Setting(categoryRows[settingsRow])
-                selection.row == PanelLayout.ROW_BUTTONS -> PanelItem.Button(PanelLayout.buttons[selection.col])
-                selection.row == PanelLayout.ROW_VIDEOS && selection.col == PanelLayout.COL_FILTERS -> PanelItem.AdvancedFilters
-                selection.row == PanelLayout.ROW_VIDEOS -> PanelItem.Source(PanelLayout.videoSources[selection.col])
-                selection.row == PanelLayout.ROW_PHOTOS -> PanelItem.Source(photoCards[selection.col])
-                else -> PanelItem.Scene(PanelLayout.scenes[selection.col])
+                page == PanelPage.SETTINGS_LIST -> {
+                    PanelItem.Category(category)
+                }
+
+                page == PanelPage.SETTINGS_PAGE -> {
+                    PanelItem.Setting(categoryRows[settingsRow])
+                }
+
+                page == PanelPage.FILTERS -> {
+                    FilterSheetLayout.filterAt(filterChip, filterSel)?.let { PanelItem.Filter(it) }
+                        ?: PanelItem.Scene(filterChip)
+                }
+
+                selection.row == PanelLayout.ROW_BUTTONS -> {
+                    PanelItem.Button(PanelLayout.buttons[selection.col])
+                }
+
+                selection.row == PanelLayout.ROW_VIDEOS -> {
+                    PanelItem.Source(PanelLayout.videoSources[selection.col])
+                }
+
+                selection.row == PanelLayout.ROW_PHOTOS -> {
+                    PanelItem.Source(photoCards[selection.col])
+                }
+
+                else -> {
+                    PanelItem.Scene(PanelLayout.scenes[selection.col])
+                }
             }
 
     companion object {

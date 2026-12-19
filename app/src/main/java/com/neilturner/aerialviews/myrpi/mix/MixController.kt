@@ -133,6 +133,7 @@ class MixController(
         val timeOfDay = VideoSource.entries.associateWith { KotprefMixStore.getSet(it.timeOfDayKey).orEmpty() }
         val info = MixCounts.sourceInfo(catalog, state.scenesOn, timeOfDay, state.tagsOff, state.subjectsOff)
         store.dispatch(PanelEvent.SourceInfoChanged(info))
+        store.dispatch(PanelEvent.FilterCountsChanged(MixCounts.filterCounts(catalog, state.sourcesOn, timeOfDay)))
         val empty = MixCounts.nothingMatches(state.sourcesOn, store.state.value.sourceInfo)
         val message = store.state.value.message
         if (empty && message == null) {

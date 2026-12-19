@@ -1,5 +1,7 @@
 package com.neilturner.aerialviews.myrpi.panel
 
+import com.neilturner.aerialviews.myrpi.mix.FilterCounts
+
 /** Things that can happen to the panel. Times are milliseconds from any steady clock. */
 sealed interface PanelEvent {
     data class Open(
@@ -21,6 +23,11 @@ sealed interface PanelEvent {
     /** Counts and availability from outside; replaces what is known about the given sources. */
     data class SourceInfoChanged(
         val info: Map<PanelSource, SourceInfo>,
+    ) : PanelEvent
+
+    /** Counts under the Filters cards (see [FilterCounts]). */
+    data class FilterCountsChanged(
+        val counts: FilterCounts,
     ) : PanelEvent
 
     /**

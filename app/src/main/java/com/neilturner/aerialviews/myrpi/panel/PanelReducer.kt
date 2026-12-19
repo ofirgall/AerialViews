@@ -15,6 +15,7 @@ object PanelReducer {
             is PanelEvent.Key -> if (state.open) key(state, event) else PanelResult(state)
             is PanelEvent.Tick -> tick(state, event.now)
             is PanelEvent.SourceInfoChanged -> PanelResult(state.copy(sourceInfo = state.sourceInfo + event.info))
+            is PanelEvent.FilterCountsChanged -> PanelResult(state.copy(filterCounts = event.counts))
             is PanelEvent.PhotoSourcesLoaded -> PanelResult(photoSources(state, event))
             is PanelEvent.ShowMessage -> PanelResult(state.copy(message = event.text))
             is PanelEvent.AppearanceLoaded -> PanelResult(state.copy(appearance = event.values))
@@ -62,10 +63,22 @@ object PanelReducer {
                     page = back.page,
                     selection = back.selection,
                     category = back.category,
-                    rowMemory = mapOf((if (back.page == PanelPage.FILTERS) PanelLayout.FILTERS_ROW_KEY else back.category) to back.row),
+                    rowMemory = mapOf(back.category to back.row),
+                    filterChip = back.filterChip,
+                    filterSel = back.filterSel,
+                    filterWantCol = null,
+                    filterMemory = emptyMap(),
                 )
             } else {
-                base.copy(page = PanelPage.BAR, selection = PanelLayout.opening, category = 0, rowMemory = emptyMap())
+                base.copy(
+                    page = PanelPage.BAR,
+                    selection = PanelLayout.opening,
+                    category = 0,
+                    rowMemory = emptyMap(),
+                    filterSel = FilterSheetLayout.tabs,
+                    filterWantCol = null,
+                    filterMemory = emptyMap(),
+                )
             }
         return PanelResult(opened)
     }
@@ -85,7 +98,7 @@ object PanelReducer {
     ): PanelResult {
         val resume =
             if (idleAt != null && state.page != PanelPage.BAR) {
-                PanelResume(state.page, state.selection, state.category, state.settingsRow, idleAt)
+                PanelResume(state.page, state.selection, state.category, state.settingsRow, state.filterChip, state.filterSel, idleAt)
             } else {
                 null
             }
@@ -138,15 +151,9 @@ object PanelReducer {
                 PanelResult(s.copy(page = PanelPage.SETTINGS_LIST, message = null))
             }
 
-            // Back to the Sources sheet, on the button that opened the page
+            // Back to the Sources sheet, on the scene chip whose filters were open
             PanelPage.FILTERS -> {
-                PanelResult(
-                    s.copy(
-                        page = PanelPage.SOURCES,
-                        selection = PanelSelection(PanelLayout.ROW_VIDEOS, PanelLayout.COL_FILTERS),
-                        message = null,
-                    ),
-                )
+                PanelResult(leaveFilters(s))
             }
 
             PanelPage.SETTINGS_LIST -> {
@@ -157,6 +164,14 @@ object PanelReducer {
                 PanelResult(toBar(s, PanelButton.SOURCES))
             }
         }
+
+    private fun leaveFilters(s: PanelState) =
+        s.copy(
+            page = PanelPage.SOURCES,
+            selection = PanelSelection(PanelLayout.ROW_SCENES, s.filterChip.ordinal),
+            filterWantCol = null,
+            message = null,
+        )
 
     private fun toBar(
         s: PanelState,
@@ -183,9 +198,13 @@ object PanelReducer {
                     s.copy(category = (s.category + delta).coerceIn(0, AppearanceSettings.categories.size - 1), message = null)
                 }
 
-                PanelPage.SETTINGS_PAGE, PanelPage.FILTERS -> {
+                PanelPage.SETTINGS_PAGE -> {
                     val row = (s.settingsRow + delta).coerceIn(0, s.categoryRows.size - 1)
                     s.copy(rowMemory = s.rowMemory + (s.rowKey to row), message = null)
+                }
+
+                PanelPage.FILTERS -> {
+                    filterMove(s, if (delta < 0) FilterSheetLayout.Dir.UP else FilterSheetLayout.Dir.DOWN)
                 }
 
                 else -> {
@@ -198,12 +217,62 @@ object PanelReducer {
     private fun samePlace(
         a: PanelState,
         b: PanelState,
-    ) = a.selection == b.selection && a.category == b.category && a.settingsRow == b.settingsRow
+    ) = a.selection == b.selection &&
+        a.category == b.category &&
+        a.settingsRow == b.settingsRow &&
+        a.page == b.page &&
+        a.filterChip == b.filterChip &&
+        a.filterSel == b.filterSel
+
+    /** A move on the Filters sheet. On the tabs Up leaves for Sources and Down enters the scene's remembered card; in the cards see [FilterSheetLayout.move]. */
+    private fun filterMove(
+        s: PanelState,
+        dir: FilterSheetLayout.Dir,
+    ): PanelState {
+        val chip = s.filterChip
+        if (s.filterSel.row == FilterSheetLayout.ROW_TABS) {
+            return when (dir) {
+                FilterSheetLayout.Dir.UP -> {
+                    leaveFilters(s)
+                }
+
+                FilterSheetLayout.Dir.DOWN -> {
+                    val sel = s.filterMemory[chip]?.let { FilterSheetLayout.valid(chip, it) } ?: FilterSheetLayout.firstCard(chip)
+                    if (sel == null ||
+                        sel.row == FilterSheetLayout.ROW_TABS
+                    ) {
+                        s.copy(message = null)
+                    } else {
+                        s.copy(filterSel = sel, filterWantCol = null, message = null)
+                    }
+                }
+
+                else -> {
+                    s
+                }
+            }
+        }
+        val to = FilterSheetLayout.move(chip, FilterSheetLayout.Place(s.filterSel, s.filterWantCol), dir)
+        // Every card the focus lands on is remembered, so coming back down from the tabs finds it
+        val memory = if (to.sel.row == FilterSheetLayout.ROW_TABS) s.filterMemory else s.filterMemory + (chip to to.sel)
+        return s.copy(filterSel = to.sel, filterWantCol = to.wantCol, filterMemory = memory, message = null)
+    }
 
     private fun moveRow(
         s: PanelState,
         delta: Int,
     ): PanelState {
+        // Down from a scene chip opens that scene's filters, on its tab
+        if (s.selection.row == PanelLayout.ROW_SCENES && delta > 0) {
+            val chip = PanelLayout.scenes[s.selection.col]
+            return s.copy(
+                page = PanelPage.FILTERS,
+                filterChip = chip,
+                filterSel = FilterSheetLayout.tabs,
+                filterWantCol = null,
+                message = null,
+            )
+        }
         val row = (s.selection.row + delta).coerceIn(0, PanelLayout.rows(s.page) - 1)
         if (row == s.selection.row) return s.copy(message = null)
         val col =
@@ -223,9 +292,6 @@ object PanelReducer {
         s: PanelState,
         row: Int,
     ): Int {
-        // The Advanced filters button isn't a card: Down from it lands on the last photo card, and no move lands on it
-        if (s.selection.row == PanelLayout.ROW_VIDEOS && s.selection.col == PanelLayout.COL_FILTERS) return s.rowSize(row) - 1
-
         fun span(r: Int) = if (r == PanelLayout.ROW_VIDEOS) PanelLayout.videoSources.size else s.rowSize(r)
         val from = span(s.selection.row)
         val to = span(row)
@@ -244,7 +310,11 @@ object PanelReducer {
                 return PanelResult(s)
             }
 
-            PanelPage.SETTINGS_PAGE, PanelPage.FILTERS -> {
+            PanelPage.FILTERS -> {
+                return filterSideways(s, delta, event)
+            }
+
+            PanelPage.SETTINGS_PAGE -> {
                 return when (val setting = s.categoryRows[s.settingsRow]) {
                     is AppearanceSettings.Stepped -> {
                         val slider = setting.control == AppearanceSettings.Control.SLIDER
@@ -269,10 +339,6 @@ object PanelReducer {
                         if (event.repeat) PanelResult(s) else setToggle(s, setting, delta > 0, event.now)
                     }
 
-                    is MixFilters.Row -> {
-                        if (event.repeat) PanelResult(s) else setFilter(s, setting.filter, delta > 0)
-                    }
-
                     else -> {
                         PanelResult(s)
                     }
@@ -289,12 +355,30 @@ object PanelReducer {
         }
     }
 
+    /** Left and Right on the tabs change the scene (stopping at the ends); in a card row they move along it. */
+    private fun filterSideways(
+        s: PanelState,
+        delta: Int,
+        event: PanelEvent.Key,
+    ): PanelResult {
+        if (!due(event, s.lastMoveAt, PanelState.MOVE_REPEAT_MS)) return PanelResult(s)
+        val moved =
+            if (s.filterSel.row == FilterSheetLayout.ROW_TABS) {
+                val chip = PanelLayout.scenes[(s.filterChip.ordinal + delta).coerceIn(0, PanelLayout.scenes.size - 1)]
+                s.copy(filterChip = chip, message = null)
+            } else {
+                val dir = if (delta < 0) FilterSheetLayout.Dir.LEFT else FilterSheetLayout.Dir.RIGHT
+                filterMove(s, dir)
+            }
+        return PanelResult(if (samePlace(s, moved)) moved else moved.copy(lastMoveAt = event.now))
+    }
+
     private fun activate(s: PanelState): PanelResult =
         when (val item = s.selectedItem) {
             is PanelItem.Button -> button(s, item.button)
             is PanelItem.Source -> toggleSource(s, item.source)
             is PanelItem.Scene -> toggleScene(s, item.scene)
-            PanelItem.AdvancedFilters -> PanelResult(s.copy(page = PanelPage.FILTERS, message = null))
+            is PanelItem.Filter -> setFilter(s, item.filter, !MixFilters.on(s.filters, item.filter))
             is PanelItem.Category -> PanelResult(s.copy(page = PanelPage.SETTINGS_PAGE, message = null))
             is PanelItem.Setting -> activateSetting(s, item.setting)
         }
@@ -348,10 +432,6 @@ object PanelReducer {
 
             is AppearanceSettings.Action -> {
                 PanelResult(s.copy(message = null), listOf(PanelEffect.NextItem))
-            }
-
-            is MixFilters.Row -> {
-                setFilter(s, setting.filter, !MixFilters.on(s.filters, setting.filter))
             }
 
             else -> {

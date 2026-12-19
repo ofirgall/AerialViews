@@ -115,12 +115,12 @@ internal class SceneLabelTest {
     }
 }
 
-@DisplayName("Advanced filters: rows and the sources they affect")
+@DisplayName("Advanced filters: what is under each chip")
 internal class FilterRowsTest {
+    private fun names(chip: PanelScene) = MixFilters.filtersOf(chip).map { MixFilters.label(it) }
+
     @Test
-    fun `rows go chip by chip, video tags first, then photo subjects`() {
-        fun names(chip: PanelScene) = MixFilters.rows.filter { it.chip == chip }.map { MixFilters.label(it.filter) }
-        assertEquals(PanelScene.entries, MixFilters.rows.map { it.chip }.distinct())
+    fun `each chip lists its video tags first, then its photo subjects`() {
         assertEquals(
             listOf(
                 "Nature",
@@ -144,43 +144,46 @@ internal class FilterRowsTest {
         assertEquals(listOf("Space", "Space", "Earth from space"), names(PanelScene.SPACE))
         assertEquals(listOf("Aerial"), names(PanelScene.AERIAL))
         assertEquals(listOf("Patterns", "Fire"), names(PanelScene.ABSTRACT))
-        assertTrue(MixFilters.rows.first { it.chip == PanelScene.NATURE }.filter is Filter.Tag)
+        assertTrue(MixFilters.filtersOf(PanelScene.NATURE).first() is Filter.Tag)
     }
 
     @Test
     fun `a video tag names the sources that know it, community once`() {
-        assertEquals("Apple \u00b7 Amazon \u00b7 Community", MixFilters.affects(Filter.Tag("NATURE")))
-        assertEquals("Apple \u00b7 Community", MixFilters.affects(Filter.Tag("COUNTRYSIDE")))
-        assertEquals("Community", MixFilters.affects(Filter.Tag("WATERFALL")))
-        assertEquals("Amazon", MixFilters.affects(Filter.Tag("PATTERNS")))
-        assertEquals("Amazon", MixFilters.affects(Filter.Tag("FIRE")))
+        assertEquals(listOf(PanelSource.APPLE, PanelSource.AMAZON, PanelSource.COMMUNITY), MixFilters.sourcesOf(Filter.Tag("NATURE")))
+        assertEquals(listOf(PanelSource.APPLE, PanelSource.COMMUNITY), MixFilters.sourcesOf(Filter.Tag("COUNTRYSIDE")))
+        assertEquals(listOf(PanelSource.COMMUNITY), MixFilters.sourcesOf(Filter.Tag("WATERFALL")))
+        assertEquals(listOf(PanelSource.AMAZON), MixFilters.sourcesOf(Filter.Tag("PATTERNS")))
+        assertEquals(listOf(PanelSource.AMAZON), MixFilters.sourcesOf(Filter.Tag("FIRE")))
     }
 
     @Test
-    fun `a photo subject says Pi photos`() {
-        assertEquals("Pi photos", MixFilters.affects(Filter.Subject("mountains")))
-        assertEquals("Pi photos", MixFilters.affects(Filter.Subject("aerial")))
+    fun `a photo subject has no video source`() {
+        assertEquals(emptyList<PanelSource>(), MixFilters.sourcesOf(Filter.Subject("mountains")))
     }
 
     @Test
-    fun `every tag a source knows and every subject has a row`() {
-        val tags =
-            MixFilters.rows
-                .map { it.filter }
-                .filterIsInstance<Filter.Tag>()
-                .map { it.value }
-                .toSet()
+    fun `only coast is shared between chips`() {
+        assertEquals(listOf(PanelScene.BEACH), MixFilters.sharedWith(Filter.Subject("coast"), PanelScene.SEA))
+        assertEquals(listOf(PanelScene.SEA), MixFilters.sharedWith(Filter.Subject("coast"), PanelScene.BEACH))
+        assertEquals(emptyList<PanelScene>(), MixFilters.sharedWith(Filter.Subject("mountains"), PanelScene.NATURE))
+        assertEquals(emptyList<PanelScene>(), MixFilters.sharedWith(Filter.Tag("SEA"), PanelScene.SEA))
+        for (chip in PanelScene.entries) {
+            for (f in MixFilters.filtersOf(chip)) {
+                if (f != Filter.Subject("coast")) assertEquals(emptyList<PanelScene>(), MixFilters.sharedWith(f, chip), "$chip $f")
+            }
+        }
+    }
+
+    @Test
+    fun `every tag a source knows and every subject is under a chip`() {
+        val all = PanelScene.entries.flatMap { MixFilters.filtersOf(it) }
+        val tags = all.filterIsInstance<Filter.Tag>().map { it.value }.toSet()
         assertEquals(VideoSource.entries.flatMap { it.knownScenes }.toSet(), tags)
-        val subjects =
-            MixFilters.rows
-                .map { it.filter }
-                .filterIsInstance<Filter.Subject>()
-                .map { it.key }
-                .toSet()
+        val subjects = all.filterIsInstance<Filter.Subject>().map { it.key }.toSet()
         assertEquals(PiPhotoScenes.SUBJECTS.toSet(), subjects)
-        // Coast is listed twice, but it is one filter
-        assertEquals(2, MixFilters.rows.count { it.filter == Filter.Subject("coast") })
-        assertEquals(MixFilters.rows.size - 1, MixFilters.all.size)
+        // Coast is listed under two chips, but it is one filter
+        assertEquals(2, all.count { it == Filter.Subject("coast") })
+        assertEquals(all.size - 1, MixFilters.all.size)
     }
 }
 
