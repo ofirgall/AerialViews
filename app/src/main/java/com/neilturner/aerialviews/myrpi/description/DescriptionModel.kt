@@ -34,7 +34,7 @@ object DescriptionModel {
             title = cleaned.title,
             description = shorten(description, MAX_DESCRIPTION),
             source = shorten(sourceOf(media), MAX_SOURCE),
-            scene = meta.sceneLabel.ifEmpty { InfoLook.sceneLabel(meta.scene) },
+            scene = meta.sceneLabel.ifEmpty { InfoLook.videoSceneText(meta.scene) },
         )
     }
 

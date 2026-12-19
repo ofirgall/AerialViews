@@ -573,19 +573,19 @@ class PanelReducerTest {
     }
 
     @Test
-    fun `the list has six categories and Up and Down stop at its ends`() {
+    fun `the list has seven categories, Advanced filters last, and Up and Down stop at its ends`() {
         assertEquals(
-            listOf("Info", "Clock", "Music", "Bottom fade", "Timing", "Transition"),
+            listOf("Info", "Clock", "Music", "Bottom fade", "Timing", "Transition", "Advanced filters"),
             AppearanceSettings.categories.map { it.title },
         )
         var s = settingsList()
         // Up from the first category does not go to the bar: it isn't on screen
         assertEquals(PanelItem.Category(0), s.go(KEY_U).selectedItem)
         assertEquals(PanelPage.SETTINGS_LIST, s.go(KEY_U).page)
-        repeat(7) { s = s.go(KEY_D) }
-        assertEquals(PanelItem.Category(5), s.selectedItem)
+        repeat(8) { s = s.go(KEY_D) }
+        assertEquals(PanelItem.Category(6), s.selectedItem)
         s = s.go(KEY_U)
-        assertEquals(PanelItem.Category(4), s.selectedItem)
+        assertEquals(PanelItem.Category(5), s.selectedItem)
     }
 
     @Test
@@ -693,7 +693,9 @@ class PanelReducerTest {
 
     @Test
     fun `every page has at most seven rows`() {
-        for (c in AppearanceSettings.categories) assertTrue(c.settings.size <= 7, c.id)
+        for (c in AppearanceSettings.categories.filterNot { it.scrolls }) assertTrue(c.settings.size <= 7, c.id)
+        // Advanced filters is the one page that scrolls
+        assertEquals(listOf("filters"), AppearanceSettings.categories.filter { it.scrolls }.map { it.id })
     }
 
     // --- Settings: changing values ---

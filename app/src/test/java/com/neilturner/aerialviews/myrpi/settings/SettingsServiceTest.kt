@@ -299,3 +299,24 @@ internal class PhotoSourcesSettingTest {
         assertTrue(SettingsService(FakeStore()).write("stringset_pi_photos_sources_off=$max") is WriteResult.Saved)
     }
 }
+
+@DisplayName("Settings over ADB: the photo subjects")
+internal class PhotoSubjectsSettingTest {
+    @Test
+    fun `pi_photos_subjects_off takes the known subject names`() {
+        val store = FakeStore()
+        val ok = SettingsService(store).write("stringset_pi_photos_subjects_off=lakes|||earth_from_space|||coast")
+        assertTrue(ok is WriteResult.Saved)
+        assertEquals(setOf("lakes", "earth_from_space", "coast"), store.all["pi_photos_subjects_off"])
+        assertEquals(
+            com.neilturner.aerialviews.myrpi.photos.PiPhotoScenes.SUBJECTS
+                .toSet(),
+            SettingsAllowList.byKey.getValue("pi_photos_subjects_off").elements,
+        )
+    }
+
+    @Test
+    fun `pi_photos_subjects_off rejects a subject the app does not know`() {
+        assertTrue(SettingsService(FakeStore()).write("stringset_pi_photos_subjects_off=lakes|||volcano") is WriteResult.Rejected)
+    }
+}

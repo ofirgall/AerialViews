@@ -113,7 +113,7 @@ class MixController(
             }
 
             is PanelEffect.ScenesChanged -> {
-                prefs.saveScenes(effect.scenes)
+                prefs.saveScenes(effect.scenes, effect.tagsOff, effect.subjectsOff)
                 recount()
             }
 
@@ -131,7 +131,7 @@ class MixController(
     private fun recount() {
         val state = store.state.value
         val timeOfDay = VideoSource.entries.associateWith { KotprefMixStore.getSet(it.timeOfDayKey).orEmpty() }
-        val info = MixCounts.sourceInfo(catalog, state.scenesOn, timeOfDay)
+        val info = MixCounts.sourceInfo(catalog, state.scenesOn, timeOfDay, state.tagsOff, state.subjectsOff)
         store.dispatch(PanelEvent.SourceInfoChanged(info))
         val empty = MixCounts.nothingMatches(state.sourcesOn, store.state.value.sourceInfo)
         val message = store.state.value.message
@@ -147,6 +147,8 @@ class MixController(
         val state = store.state.value
         val sources = state.sourcesOn
         val scenes = state.scenesOn
+        val tagsOff = state.tagsOff
+        val subjectsOff = state.subjectsOff
         rebuild =
             scope.launch {
                 val playlist =
@@ -158,7 +160,7 @@ class MixController(
                         Timber.e(e, "Mix: could not build the new playlist, keeping the old one")
                         null
                     }
-                val change = MixDecision.change(playlist?.size, currentFacts(), sources, scenes)
+                val change = MixDecision.change(playlist?.size, currentFacts(), sources, scenes, tagsOff, subjectsOff)
                 when (change) {
                     is PlaylistChange.Replace -> {
                         Timber.i("Mix: new playlist of ${playlist?.size} items, skipping current: ${change.skipCurrent}")

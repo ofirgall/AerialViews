@@ -33,21 +33,24 @@ object MixDecision {
         item: ItemFacts,
         sourcesOn: Set<PanelSource>,
         scenesOn: Set<PanelScene>,
+        tagsOff: Set<String> = emptySet(),
+        subjectsOff: Set<String> = emptySet(),
     ): Boolean {
         val source = item.source ?: return true
         if (source == PanelSource.PhotosPlaceholder) {
             // A photo whose source isn't known: it belongs while any photo source is on
             if (sourcesOn.none { it is PanelSource.Photo }) return false
             val photo = item.piPhoto ?: return true
-            return PiPhotoScenes.matches(photo, scenesOn.map(MixScenes::name).toSet())
+            return PiPhotoScenes.matches(photo, scenesOn.map(MixScenes::name).toSet(), subjectsOff)
         }
         if (source !in sourcesOn) return false
         if (source is PanelSource.Photo) {
             val photo = item.piPhoto ?: return true
-            return PiPhotoScenes.matches(photo, scenesOn.map(MixScenes::name).toSet())
+            return PiPhotoScenes.matches(photo, scenesOn.map(MixScenes::name).toSet(), subjectsOff)
         }
-        val scene = item.videoScene?.let(MixScenes::panelSceneOfVideo) ?: return true
-        return scene in scenesOn
+        val tag = item.videoScene?.uppercase() ?: return true
+        val scene = MixScenes.panelSceneOfVideo(tag) ?: return true
+        return scene in scenesOn && tag !in tagsOff
     }
 
     /**
@@ -59,9 +62,11 @@ object MixDecision {
         current: ItemFacts?,
         sourcesOn: Set<PanelSource>,
         scenesOn: Set<PanelScene>,
+        tagsOff: Set<String> = emptySet(),
+        subjectsOff: Set<String> = emptySet(),
     ): PlaylistChange {
         if (newSize == null || newSize <= 0) return PlaylistChange.Keep
-        val skip = current != null && !belongs(current, sourcesOn, scenesOn)
+        val skip = current != null && !belongs(current, sourcesOn, scenesOn, tagsOff, subjectsOff)
         return PlaylistChange.Replace(skip)
     }
 }

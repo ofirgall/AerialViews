@@ -1,6 +1,7 @@
 package com.neilturner.aerialviews.myrpi.panel
 
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
+import com.neilturner.aerialviews.myrpi.mix.MixFilters
 
 /**
  * Where items come from. The three video cards are fixed; there is one photo card per source in
@@ -151,6 +152,9 @@ data class PanelState(
             PanelScene.SPACE,
             PanelScene.AERIAL,
         ),
+    /** Video tags (`SceneType` names) and photo subjects switched off under the chips that are on; see [MixFilters]. */
+    val tagsOff: Set<String> = emptySet(),
+    val subjectsOff: Set<String> = emptySet(),
     val paused: Boolean = false,
     val sourceInfo: Map<PanelSource, SourceInfo> = emptyMap(),
     val message: String? = null,
@@ -166,7 +170,20 @@ data class PanelState(
     /** Choices as they were when the panel opened, to tell on close what changed. */
     val sourcesAtOpen: Set<PanelSource> = sourcesOn,
     val scenesAtOpen: Set<PanelScene> = scenesOn,
+    val tagsOffAtOpen: Set<String> = tagsOff,
+    val subjectsOffAtOpen: Set<String> = subjectsOff,
 ) {
+    /** The chips and fine filters as one choice. */
+    val filters: MixFilters.Choice get() = MixFilters.Choice(scenesOn, tagsOff, subjectsOff)
+
+    val filtersAtOpen: MixFilters.Choice get() = MixFilters.Choice(scenesAtOpen, tagsOffAtOpen, subjectsOffAtOpen)
+
+    fun chipState(scene: PanelScene): MixFilters.ChipState = MixFilters.chipState(filters, scene)
+
+    /** The line under a category's name in the Settings list. */
+    fun summary(category: AppearanceSettings.Category): String =
+        if (category.id == "filters") MixFilters.summary(filters) else AppearanceSettings.summary(category, ::stepped, ::toggled)
+
     fun stepped(setting: AppearanceSettings.Stepped): String = appearance[setting.key] ?: setting.default
 
     fun toggled(setting: AppearanceSettings.Toggle): Boolean = appearance[setting.key]?.let { it == "true" } ?: setting.default

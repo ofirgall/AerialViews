@@ -1,10 +1,12 @@
 package com.neilturner.aerialviews.myrpi.panel
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,15 +18,20 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -39,6 +46,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
+import com.neilturner.aerialviews.myrpi.mix.MixFilters
+import com.neilturner.aerialviews.myrpi.mix.MixScenes
+import com.neilturner.aerialviews.myrpi.photos.PiPhotoScenes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import com.neilturner.aerialviews.myrpi.description.Preview as PreviewMode
@@ -97,16 +107,21 @@ internal fun SettingsPanelContent(state: PanelState) {
         )
         Text(title, modifier = Modifier.height(28.dp), style = panelText(20, FontWeight.SemiBold), maxLines = 1)
         Spacer(Modifier.height(12.dp))
-        if (onPage) CategoryPage(state) else CategoryList(state)
-        Spacer(Modifier.weight(1f))
-        Text(SettingsHints.of(state), style = panelText(13, FontWeight.Normal, 0.6f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (onPage && AppearanceSettings.categories[state.category].scrolls) {
+            FilterPage(state, Modifier.weight(1f))
+            Spacer(Modifier.height(8.dp))
+        } else {
+            if (onPage) CategoryPage(state) else CategoryList(state)
+            Spacer(Modifier.weight(1f))
+        }
+        Text(SettingsHints.of(state), style = panelText(13, FontWeight.Normal, 0.6f), maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 private fun CategoryList(state: PanelState) {
     for ((i, category) in AppearanceSettings.categories.withIndex()) {
-        CategoryRow(category.title, AppearanceSettings.summary(category, state::stepped, state::toggled), state.category == i)
+        CategoryRow(category.title, state.summary(category), state.category == i)
     }
 }
 
@@ -157,6 +172,75 @@ private fun CategoryPage(state: PanelState) {
             is AppearanceSettings.Action -> {
                 ActionRow(setting.label, setting.actionText, focused)
             }
+
+            // Drawn by FilterPage, never here
+            else -> {
+                Unit
+            }
+        }
+    }
+}
+
+/**
+ * The Advanced filters page: the one page that scrolls. Each chip's name is a heading over its rows;
+ * [FilterPageLayout] says how far to scroll so the focused row, and its heading when it is the group's
+ * first, stay in view.
+ */
+@Composable
+private fun FilterPage(
+    state: PanelState,
+    modifier: Modifier,
+) {
+    val rows = remember { AppearanceSettings.categories[state.category].settings.filterIsInstance<MixFilters.Row>() }
+    val entries = remember(rows) { FilterPageLayout.entries(rows) }
+    val choice = state.filters
+    BoxWithConstraints(modifier.fillMaxWidth().clipToBounds()) {
+        var top by remember { mutableFloatStateOf(0f) }
+        val target = FilterPageLayout.top(entries, state.settingsRow, top, maxHeight.value)
+        SideEffect { top = target }
+        val shown by animateDpAsState(target.dp, tween(SELECT_MS), label = "filterScroll")
+        Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).offset(y = -shown)) {
+            for (entry in entries) {
+                when (entry) {
+                    is FilterPageLayout.Entry.Heading -> {
+                        Text(
+                            PiPhotoScenes.chipLabel(MixScenes.name(entry.chip)),
+                            modifier = Modifier.height(FilterPageLayout.HEADING_DP.dp).padding(start = 12.dp, top = 10.dp),
+                            style = panelText(13, FontWeight.SemiBold, 0.7f),
+                            maxLines = 1,
+                        )
+                    }
+
+                    is FilterPageLayout.Entry.Item -> {
+                        val row = rows[entry.index]
+                        FilterRow(
+                            label = MixFilters.label(row.filter),
+                            affects = MixFilters.affects(row.filter),
+                            on = MixFilters.on(choice, row.filter),
+                            focused = state.settingsRow == entry.index,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A switch row with the sources it affects on a second, small line. */
+@Composable
+private fun FilterRow(
+    label: String,
+    affects: String,
+    on: Boolean,
+    focused: Boolean,
+) {
+    FocusFrame(focused, Modifier.fillMaxWidth().height(FilterPageLayout.ROW_DP.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = panelText(16, FontWeight.Medium), maxLines = 1)
+                Text(affects, style = panelText(12, FontWeight.Normal, 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            SwitchKnob(on)
         }
     }
 }
@@ -393,23 +477,28 @@ internal fun SwitchRow(
     FocusFrame(focused, Modifier.fillMaxWidth().height(ROW_HEIGHT)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).dimmed(dim), verticalAlignment = Alignment.CenterVertically) {
             Text(label, modifier = Modifier.weight(1f), style = panelText(16, FontWeight.Medium), maxLines = 1)
-            Box(
-                Modifier.size(width = 40.dp, height = 22.dp).drawBehind {
-                    drawRoundRect(
-                        if (on) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.25f),
-                        cornerRadius = CornerRadius(size.height / 2),
-                    )
-                    val pad = 3.dp.toPx()
-                    val r = size.height / 2 - pad
-                    drawCircle(
-                        if (on) Color.Black.copy(alpha = 0.85f) else Color.White,
-                        r,
-                        Offset(if (on) size.width - pad - r else pad + r, size.height / 2),
-                    )
-                },
-            )
+            SwitchKnob(on)
         }
     }
+}
+
+@Composable
+private fun SwitchKnob(on: Boolean) {
+    Box(
+        Modifier.size(width = 40.dp, height = 22.dp).drawBehind {
+            drawRoundRect(
+                if (on) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.25f),
+                cornerRadius = CornerRadius(size.height / 2),
+            )
+            val pad = 3.dp.toPx()
+            val r = size.height / 2 - pad
+            drawCircle(
+                if (on) Color.Black.copy(alpha = 0.85f) else Color.White,
+                r,
+                Offset(if (on) size.width - pad - r else pad + r, size.height / 2),
+            )
+        },
+    )
 }
 
 private fun previewState(

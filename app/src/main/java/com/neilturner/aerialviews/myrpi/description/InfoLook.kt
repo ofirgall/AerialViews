@@ -3,6 +3,8 @@ package com.neilturner.aerialviews.myrpi.description
 import com.neilturner.aerialviews.models.enums.SceneType
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceStore
+import com.neilturner.aerialviews.myrpi.mix.MixScenes
+import com.neilturner.aerialviews.myrpi.photos.PiPhotoScenes
 
 /** What the description layer draws, read from the settings in one go. Plain data, no Compose. */
 data class Look(
@@ -205,6 +207,16 @@ object InfoLook {
         clockCorner: String,
         endInsetDp: Float,
     ): Float = if (clockCorner == "top_left") 0f else endInsetDp.coerceAtLeast(0f)
+
+    /**
+     * A video's scene for the info line: "<Chip> · <Tag>" ("Nature · Countryside", "Abstract · Patterns"),
+     * or just the chip when the tag is its own name ("Sea"); empty when unknown.
+     */
+    fun videoSceneText(scene: SceneType): String {
+        val tag = sceneLabel(scene)
+        val chip = MixScenes.panelSceneOfVideo(scene.name)?.let { PiPhotoScenes.chipLabel(MixScenes.name(it)) }.orEmpty()
+        return PiPhotoScenes.sceneText(chip, tag)
+    }
 
     /** The scene's name for the info line; empty when unknown. */
     fun sceneLabel(scene: SceneType): String =

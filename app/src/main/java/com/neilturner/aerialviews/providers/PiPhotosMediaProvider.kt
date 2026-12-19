@@ -38,7 +38,7 @@ class PiPhotosMediaProvider(
     override suspend fun fetch(): ProviderFetchResult {
         val result = loader.load(prefs.url)
         PiPhotosStatus.update(result.reachable, result.photos.size, result.photos)
-        val photos = PiPhotoScenes.filter(PiPhotoSources.filter(result.photos, prefs.sourcesOff), prefs.scene)
+        val photos = PiPhotoScenes.filter(PiPhotoSources.filter(result.photos, prefs.sourcesOff), prefs.scene, prefs.subjectsOff)
         Timber.i("Pi photos: ${result.photos.size} in feed, ${photos.size} in the chosen sources and scenes")
         val media =
             photos.map {
@@ -50,7 +50,7 @@ class PiPhotosMediaProvider(
                         AerialMediaMetadata(
                             title = it.title.trim(),
                             scene = PiPhotoScenes.sceneTypeOf(it),
-                            sceneLabel = PiPhotoScenes.sceneLabelOf(it),
+                            sceneLabel = PiPhotoScenes.sceneLabelOf(it, prefs.scene, prefs.subjectsOff),
                             sourceLine = it.sourceLine,
                             photoSourceId = PiPhotoSources.idOf(it),
                         ),

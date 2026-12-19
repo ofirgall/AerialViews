@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -54,6 +56,7 @@ import com.neilturner.aerialviews.R
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
 import com.neilturner.aerialviews.myrpi.description.DescriptionText
 import com.neilturner.aerialviews.myrpi.description.InfoLook
+import com.neilturner.aerialviews.myrpi.mix.MixFilters
 import com.neilturner.aerialviews.myrpi.music.NowPlaying
 import com.neilturner.aerialviews.myrpi.photos.PiPhotoSources
 import kotlinx.coroutines.flow.StateFlow
@@ -324,7 +327,7 @@ private fun SourcesPage(state: PanelState) {
         for ((i, scene) in PanelLayout.scenes.withIndex()) {
             SceneChip(
                 scene = scene,
-                on = scene in state.scenesOn,
+                chip = state.chipState(scene),
                 selected = sel.row == PanelLayout.ROW_SCENES && sel.col == i,
             )
         }
@@ -472,9 +475,10 @@ private fun SourceCard(
 @Composable
 private fun SceneChip(
     scene: PanelScene,
-    on: Boolean,
+    chip: MixFilters.ChipState,
     selected: Boolean,
 ) {
+    val on = chip != MixFilters.ChipState.OFF
     val (icon, name) =
         when (scene) {
             PanelScene.NATURE -> R.drawable.ic_panel_nature to "Nature"
@@ -488,7 +492,7 @@ private fun SceneChip(
     Selectable(
         selected = selected,
         shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.height(40.dp),
+        modifier = Modifier.height(40.dp).semantics { stateDescription = chip.word },
         fill = if (on) OnFill else OffFill,
     ) {
         Row(
@@ -498,8 +502,23 @@ private fun SceneChip(
         ) {
             PanelIcon(icon, 20)
             Text(name, style = panelText(15, FontWeight.Medium), maxLines = 1)
-            if (on) PanelIcon(R.drawable.ic_panel_check, 16)
+            when (chip) {
+                MixFilters.ChipState.ON -> PanelIcon(R.drawable.ic_panel_check, 16)
+
+                // Partly: a dash where the check would be
+                MixFilters.ChipState.PARTLY -> PartlyDash()
+
+                MixFilters.ChipState.OFF -> Unit
+            }
         }
+    }
+}
+
+/** The mark of a chip with only some of its filters on: a short bar in the check's 16 dp slot. */
+@Composable
+private fun PartlyDash() {
+    Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(width = 10.dp, height = 2.5.dp).background(Color.White, RoundedCornerShape(2.dp)))
     }
 }
 

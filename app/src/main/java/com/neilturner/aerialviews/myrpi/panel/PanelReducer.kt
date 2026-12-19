@@ -2,6 +2,7 @@ package com.neilturner.aerialviews.myrpi.panel
 
 import android.view.KeyEvent
 import com.neilturner.aerialviews.myrpi.appearance.AppearanceSettings
+import com.neilturner.aerialviews.myrpi.mix.MixFilters
 
 /** The whole behaviour of the panel: a pure function of state and event. */
 object PanelReducer {
@@ -51,6 +52,8 @@ object PanelReducer {
                 resume = null,
                 sourcesAtOpen = state.sourcesOn,
                 scenesAtOpen = state.scenesOn,
+                tagsOffAtOpen = state.tagsOff,
+                subjectsOffAtOpen = state.subjectsOff,
             )
         val back = state.resume
         val opened =
@@ -91,7 +94,7 @@ object PanelReducer {
             listOf(
                 PanelEffect.Close(
                     changedSources = state.sourcesOn != state.sourcesAtOpen,
-                    changedScenes = state.scenesOn != state.scenesAtOpen,
+                    changedScenes = state.filters != state.filtersAtOpen,
                 ),
             ),
         )
@@ -240,6 +243,10 @@ object PanelReducer {
                         if (event.repeat) PanelResult(s) else setToggle(s, setting, delta > 0, event.now)
                     }
 
+                    is MixFilters.Row -> {
+                        if (event.repeat) PanelResult(s) else setFilter(s, setting.filter, delta > 0)
+                    }
+
                     else -> {
                         PanelResult(s)
                     }
@@ -316,6 +323,10 @@ object PanelReducer {
                 PanelResult(s.copy(message = null), listOf(PanelEffect.NextItem))
             }
 
+            is MixFilters.Row -> {
+                setFilter(s, setting.filter, !MixFilters.on(s.filters, setting.filter))
+            }
+
             else -> {
                 PanelResult(s)
             }
@@ -370,11 +381,30 @@ object PanelReducer {
         sources: Set<PanelSource>,
     ) = PanelResult(s.copy(sourcesOn = sources, message = null), listOf(PanelEffect.SourcesChanged(sources)))
 
+    /** A chip is a group switch: all on turns its filters off, partly or off turns them all on. */
     private fun toggleScene(
         s: PanelState,
         scene: PanelScene,
-    ): PanelResult {
-        val scenes = if (scene in s.scenesOn) s.scenesOn - scene else s.scenesOn + scene
-        return PanelResult(s.copy(scenesOn = scenes, message = null), listOf(PanelEffect.ScenesChanged(scenes)))
-    }
+    ): PanelResult = choose(s, MixFilters.pressChip(s.filters, scene))
+
+    private fun setFilter(
+        s: PanelState,
+        filter: MixFilters.Filter,
+        on: Boolean,
+    ): PanelResult =
+        if (on ==
+            MixFilters.on(s.filters, filter)
+        ) {
+            PanelResult(s.copy(message = null))
+        } else {
+            choose(s, MixFilters.withFilter(s.filters, filter, on))
+        }
+
+    private fun choose(
+        s: PanelState,
+        choice: MixFilters.Choice,
+    ) = PanelResult(
+        s.copy(scenesOn = choice.scenes, tagsOff = choice.tagsOff, subjectsOff = choice.subjectsOff, message = null),
+        listOf(PanelEffect.ScenesChanged(choice.scenes, choice.tagsOff, choice.subjectsOff)),
+    )
 }

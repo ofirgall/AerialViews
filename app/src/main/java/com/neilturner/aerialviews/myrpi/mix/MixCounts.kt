@@ -33,8 +33,9 @@ object MixCounts {
         source: VideoSource,
         scenes: Set<PanelScene>,
         timeOfDay: Set<String>,
+        tagsOff: Set<String> = emptySet(),
     ): Int {
-        val wanted = MixScenes.valuesFor(source, scenes)
+        val wanted = MixScenes.valuesFor(source, scenes, tagsOff)
         return catalog.videos[source].orEmpty().count { it.scene.uppercase() in wanted && it.timeOfDay.uppercase() in timeOfDay }
     }
 
@@ -46,6 +47,8 @@ object MixCounts {
         catalog: MixCatalog,
         scenes: Set<PanelScene>,
         timeOfDay: Map<VideoSource, Set<String>>,
+        tagsOff: Set<String> = emptySet(),
+        subjectsOff: Set<String> = emptySet(),
     ): Map<PanelSource, SourceInfo> {
         val info = mutableMapOf<PanelSource, SourceInfo>()
         for (source in PanelSource.videos) {
@@ -55,14 +58,14 @@ object MixCounts {
                 if (known.isEmpty()) {
                     null
                 } else {
-                    known.sumOf { videoCount(catalog, it, scenes, timeOfDay[it].orEmpty()) }
+                    known.sumOf { videoCount(catalog, it, scenes, timeOfDay[it].orEmpty(), tagsOff) }
                 }
             info[source] = SourceInfo(count = count)
         }
         val pi = catalog.piPhotos
         val piScenes = scenes.map(MixScenes::name).toSet()
         val available = catalog.piReachable != false
-        val inScenes = pi?.let { PiPhotoScenes.filter(it, piScenes) }
+        val inScenes = pi?.let { PiPhotoScenes.filter(it, piScenes, subjectsOff) }
         for (id in PiPhotoSources.idsIn(pi.orEmpty())) {
             info[PanelSource.Photo(id)] =
                 SourceInfo(count = inScenes?.count { PiPhotoSources.idOf(it) == id }, available = available)

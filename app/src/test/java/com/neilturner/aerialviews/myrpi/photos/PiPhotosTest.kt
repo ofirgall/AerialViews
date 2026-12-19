@@ -84,7 +84,7 @@ internal class PiPhotosTest {
     @Test
     fun `the info names a photo's scene, also Aerial`() {
         assertEquals("Aerial", PiPhotoScenes.sceneLabelOf(PiPhoto(subjects = listOf("aerial"))))
-        assertEquals("Space", PiPhotoScenes.sceneLabelOf(PiPhoto(subjects = listOf("earth_from_space"))))
+        assertEquals("Space \u00b7 Earth from space", PiPhotoScenes.sceneLabelOf(PiPhoto(subjects = listOf("earth_from_space"))))
         assertEquals("", PiPhotoScenes.sceneLabelOf(PiPhoto(subjects = listOf("other"))))
     }
 

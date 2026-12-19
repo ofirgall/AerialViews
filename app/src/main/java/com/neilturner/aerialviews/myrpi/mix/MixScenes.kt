@@ -38,6 +38,7 @@ object MixScenes {
     const val PI_SCENES_KEY = "pi_photos_scene_type"
     const val PI_ENABLED_KEY = "pi_photos_enabled"
     const val PI_SOURCES_OFF_KEY = "pi_photos_sources_off"
+    const val PI_SUBJECTS_OFF_KEY = "pi_photos_subjects_off"
     const val PANEL_SCENES_KEY = "panel_scenes"
 
     /** Panel scene, as the lowercase name used in `panel_scenes` and `pi_photos_scene_type`. */
@@ -57,11 +58,12 @@ object MixScenes {
             PanelScene.ABSTRACT -> setOf("PATTERNS", "FIRE")
         }
 
-    /** What to write to a source's scene setting: only values it knows. */
+    /** What to write to a source's scene setting: only values it knows, and none of the tags switched off ([tagsOff]). */
     fun valuesFor(
         source: VideoSource,
         scenes: Set<PanelScene>,
-    ): Set<String> = scenes.flatMap(::videoValues).filter { it in source.knownScenes }.toSet()
+        tagsOff: Set<String> = emptySet(),
+    ): Set<String> = scenes.flatMap(::videoValues).filter { it in source.knownScenes && it !in tagsOff }.toSet()
 
     /** The panel scene a video's scene value (`SceneType` name) falls under; null if none (unknown). */
     fun panelSceneOfVideo(value: String): PanelScene? = PanelScene.entries.firstOrNull { value.uppercase() in videoValues(it) }

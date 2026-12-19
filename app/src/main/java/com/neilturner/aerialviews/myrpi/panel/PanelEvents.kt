@@ -64,8 +64,11 @@ sealed interface PanelEffect {
         val sources: Set<PanelSource>,
     ) : PanelEffect
 
+    /** The chips that are on, and the video tags and photo subjects switched off under them. */
     data class ScenesChanged(
         val scenes: Set<PanelScene>,
+        val tagsOff: Set<String> = emptySet(),
+        val subjectsOff: Set<String> = emptySet(),
     ) : PanelEffect
 
     /** A Settings value changed to [value] (a toggle is "true" or "false"); the store saves it before listeners run. */

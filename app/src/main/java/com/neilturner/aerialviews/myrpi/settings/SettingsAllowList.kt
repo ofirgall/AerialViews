@@ -117,6 +117,8 @@ object SettingsAllowList {
                 Setting("pi_photos_url", Kind.STRING, ::url),
                 // Feed source ids switched off; the Pi can add sources, so the ids are free-form
                 Setting("pi_photos_sources_off", Kind.STRING_SET, elementPattern = PiPhotoSources.ID_PATTERN),
+                // Photo subjects switched off on the Advanced filters page
+                Setting("pi_photos_subjects_off", Kind.STRING_SET, elements = PiPhotoScenes.SUBJECTS.toSet()),
                 Setting("pi_photos_scene_type", Kind.STRING_SET, elements = PiPhotoScenes.ALL.toSet()),
                 // The panel's own scenes, lowercase; each source's own scene setting follows from it
                 Setting("panel_scenes", Kind.STRING_SET, elements = PiPhotoScenes.ALL.toSet()),

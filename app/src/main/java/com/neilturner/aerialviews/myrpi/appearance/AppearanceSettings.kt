@@ -1,5 +1,7 @@
 package com.neilturner.aerialviews.myrpi.appearance
 
+import com.neilturner.aerialviews.myrpi.mix.MixFilters
+
 /**
  * The Settings panel's settings: each is a preference key with a fixed list of choices, so the
  * remote can step through them, the ADB allow-list can check them, and the file in git can hold them.
@@ -218,14 +220,16 @@ object AppearanceSettings {
     /** Every row of the Music page. */
     val musicRows: List<Any> get() = listOf(MUSIC_SHOW, MUSIC_CORNER, MUSIC_SIZE, MUSIC_ART, MUSIC_OPACITY)
 
-    /** One page of the Settings panel: at most [MAX_ROWS] rows, so a page never has to scroll. [settings] are [Stepped], [Toggle] or [Action]. */
+    /** One page of the Settings panel: at most [MAX_ROWS] rows, so a page never has to scroll (but Advanced filters). [settings] are [Stepped], [Toggle] or [Action]. */
     data class Category(
         val id: String,
         val title: String,
         val settings: List<Any>,
+        /** The one page allowed to scroll (Advanced filters); its rows are [MixFilters.Row]. */
+        val scrolls: Boolean = false,
     ) {
         init {
-            require(settings.size <= MAX_ROWS) { "$id has ${settings.size} rows, more than $MAX_ROWS fit" }
+            require(scrolls || settings.size <= MAX_ROWS) { "$id has ${settings.size} rows, more than $MAX_ROWS fit" }
         }
     }
 
@@ -240,6 +244,8 @@ object AppearanceSettings {
             Category("fade", "Bottom fade", listOf(FADE_STRENGTH, FADE_HEIGHT)),
             Category("timing", "Timing", listOf(PHOTO_TIME, VIDEO_LIMIT, LOOP_VIDEO)),
             Category("transition", "Transition", listOf(TRANSITION_STYLE, FADE_OUT, FADE_IN, BLACK_PAUSE, TRANSITION_CURVE, TRY_IT)),
+            // Last; drawn as a scrolling list under the chips' names, its rows are switches on single tags and subjects
+            Category("filters", "Advanced filters", MixFilters.rows, scrolls = true),
         )
 
     val stepped: List<Stepped> get() = categories.flatMap { it.settings }.filterIsInstance<Stepped>()
