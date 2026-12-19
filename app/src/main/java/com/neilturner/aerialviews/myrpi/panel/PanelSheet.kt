@@ -317,7 +317,9 @@ private fun SourcesPage(state: PanelState) {
     val sel = state.selection
     Spacer(Modifier.height(16.dp))
 
-    CardRow(state, PanelLayout.videoSources, PanelLayout.ROW_VIDEOS)
+    CardRow(state, PanelLayout.videoSources, PanelLayout.ROW_VIDEOS) {
+        FiltersCard(selected = sel.row == PanelLayout.ROW_VIDEOS && sel.col == PanelLayout.COL_FILTERS)
+    }
     Spacer(Modifier.height(16.dp))
 
     CardRow(state, state.photoCards, PanelLayout.ROW_PHOTOS)
@@ -331,7 +333,6 @@ private fun SourcesPage(state: PanelState) {
                 selected = sel.row == PanelLayout.ROW_SCENES && sel.col == i,
             )
         }
-        FiltersButton(selected = sel.row == PanelLayout.ROW_SCENES && sel.col == PanelLayout.COL_FILTERS)
     }
 }
 
@@ -365,12 +366,13 @@ private fun CardRow(
     state: PanelState,
     cards: List<PanelSource>,
     row: Int,
+    trailing: @Composable () -> Unit = {},
 ) {
     val selectedCol = if (state.selection.row == row) state.selection.col else -1
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         val gap = 16.dp
         val width = minOf(CARD_WIDTH, (maxWidth - gap * (cards.size - 1)) / cards.size)
-        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
             cards.forEachIndexed { i, source ->
                 SourceCard(
                     source = source,
@@ -380,6 +382,8 @@ private fun CardRow(
                     width = width,
                 )
             }
+            Spacer(Modifier.weight(1f))
+            trailing()
         }
     }
 }
@@ -515,22 +519,25 @@ private fun SceneChip(
     }
 }
 
-/** The last item of the chip row: a pill like the chips, with a "›" to say it opens a page. */
+/** The last item of the video row, at its right end: a button, not a source, so no check and a "›" to say it opens a page. */
 @Composable
-private fun FiltersButton(selected: Boolean) {
+private fun FiltersCard(selected: Boolean) {
     Selectable(
         selected = selected,
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.height(40.dp),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.width(CARD_WIDTH + 40.dp).height(84.dp),
         fill = OffFill,
     ) {
         Row(
-            Modifier.padding(horizontal = 14.dp).fillMaxHeight(),
+            Modifier.fillMaxSize().padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Advanced filters", style = panelText(15, FontWeight.Medium), maxLines = 1)
-            Text("\u203A", style = panelText(18, FontWeight.Medium), maxLines = 1)
+            PanelIcon(R.drawable.ic_panel_tune, 30)
+            Column {
+                Text("Advanced filters", style = panelText(17, FontWeight.SemiBold), maxLines = 1)
+                Text("Tags and photo subjects \u203A", style = panelText(13, FontWeight.Normal, 0.75f), maxLines = 1)
+            }
         }
     }
 }

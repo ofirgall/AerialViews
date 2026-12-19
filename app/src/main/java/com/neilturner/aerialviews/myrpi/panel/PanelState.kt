@@ -64,7 +64,7 @@ sealed interface PanelItem {
         val index: Int,
     ) : PanelItem
 
-    /** The last item of the Sources sheet's chip row: opens the Advanced filters page. */
+    /** The last item of the Sources sheet's video row: opens the Advanced filters page. */
     data object AdvancedFilters : PanelItem
 
     /** A row of a category page: an [AppearanceSettings.Stepped] or [AppearanceSettings.Toggle]. */
@@ -99,8 +99,8 @@ object PanelLayout {
     const val ROW_PHOTOS = 2
     const val ROW_SCENES = 3
 
-    /** The chip row's last column: the Advanced filters button, after the chips. */
-    val COL_FILTERS: Int get() = PanelScene.entries.size
+    /** The video row's last column: the Advanced filters button, after the video cards. */
+    val COL_FILTERS: Int get() = PanelSource.videos.size
 
     /** The key of the Advanced filters page's row in [PanelState.rowMemory]; a category's is its index. */
     const val FILTERS_ROW_KEY = -1
@@ -122,9 +122,9 @@ object PanelLayout {
         when {
             row == ROW_BUTTONS -> buttons.size
             page != PanelPage.SOURCES -> 1
-            row == ROW_VIDEOS -> videoSources.size
+            row == ROW_VIDEOS -> videoSources.size + 1
             row == ROW_PHOTOS -> photoCards
-            else -> scenes.size + 1
+            else -> scenes.size
         }
 
     /** Rows of the bar and Sources pages, the bar included. */
@@ -260,9 +260,9 @@ data class PanelState(
                 page == PanelPage.SETTINGS_LIST -> PanelItem.Category(category)
                 page == PanelPage.SETTINGS_PAGE || page == PanelPage.FILTERS -> PanelItem.Setting(categoryRows[settingsRow])
                 selection.row == PanelLayout.ROW_BUTTONS -> PanelItem.Button(PanelLayout.buttons[selection.col])
+                selection.row == PanelLayout.ROW_VIDEOS && selection.col == PanelLayout.COL_FILTERS -> PanelItem.AdvancedFilters
                 selection.row == PanelLayout.ROW_VIDEOS -> PanelItem.Source(PanelLayout.videoSources[selection.col])
                 selection.row == PanelLayout.ROW_PHOTOS -> PanelItem.Source(photoCards[selection.col])
-                selection.col == PanelLayout.COL_FILTERS -> PanelItem.AdvancedFilters
                 else -> PanelItem.Scene(PanelLayout.scenes[selection.col])
             }
 

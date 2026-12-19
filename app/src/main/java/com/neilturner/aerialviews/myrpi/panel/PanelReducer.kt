@@ -143,7 +143,7 @@ object PanelReducer {
                 PanelResult(
                     s.copy(
                         page = PanelPage.SOURCES,
-                        selection = PanelSelection(PanelLayout.ROW_SCENES, PanelLayout.COL_FILTERS),
+                        selection = PanelSelection(PanelLayout.ROW_VIDEOS, PanelLayout.COL_FILTERS),
                         message = null,
                     ),
                 )
@@ -223,8 +223,12 @@ object PanelReducer {
         s: PanelState,
         row: Int,
     ): Int {
-        val from = s.rowSize(s.selection.row)
-        val to = s.rowSize(row)
+        // The Advanced filters button isn't a card: Down from it lands on the last photo card, and no move lands on it
+        if (s.selection.row == PanelLayout.ROW_VIDEOS && s.selection.col == PanelLayout.COL_FILTERS) return s.rowSize(row) - 1
+
+        fun span(r: Int) = if (r == PanelLayout.ROW_VIDEOS) PanelLayout.videoSources.size else s.rowSize(r)
+        val from = span(s.selection.row)
+        val to = span(row)
         val col = if (from <= 1) 0 else Math.round(s.selection.col.toFloat() * (to - 1) / (from - 1))
         return col.coerceIn(0, to - 1)
     }

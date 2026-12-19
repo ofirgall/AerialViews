@@ -67,16 +67,18 @@ class PanelReducerTest {
         s = s.press(KEY_L).state
         assertEquals(0, s.selection.col)
         repeat(5) { s = s.press(KEY_R).state }
-        assertEquals(PanelSelection(1, 2), s.selection)
+        assertEquals(PanelSelection(1, 3), s.selection)
         s = s.at(2, 0).press(KEY_L).state
         assertEquals(PanelSelection(2, 0), s.selection)
         repeat(6) { s = s.press(KEY_R).state }
         assertEquals(PanelSelection(2, 4), s.selection)
-        // The chip row ends with the Advanced filters button, one column after the last chip
         s = s.at(3, 6).press(KEY_R).state
-        assertEquals(PanelSelection(3, 7), s.selection)
+        assertEquals(PanelSelection(3, 6), s.selection)
+        // The video row ends with the Advanced filters button, one column after Community
+        s = s.at(1, 2).press(KEY_R).state
+        assertEquals(PanelSelection(1, 3), s.selection)
         s = s.press(KEY_R).state
-        assertEquals(PanelSelection(3, 7), s.selection)
+        assertEquals(PanelSelection(1, 3), s.selection)
         s = s.at(0, 0).press(KEY_L).state
         assertEquals(PanelSelection(0, 0), s.selection)
         s = s.at(0, 3).press(KEY_R).state
@@ -151,9 +153,9 @@ class PanelReducerTest {
                 .press(KEY_U)
                 .state.selection,
         )
-        // Photos (5) to scenes (7 chips and the button)
+        // Photos (5) to scenes (7)
         assertEquals(
-            PanelSelection(3, 7),
+            PanelSelection(3, 6),
             opened(base)
                 .at(2, 4)
                 .press(KEY_D)
@@ -169,7 +171,7 @@ class PanelReducerTest {
         assertEquals(
             PanelSelection(2, 4),
             opened(base)
-                .at(3, 7)
+                .at(3, 6)
                 .press(KEY_U)
                 .state.selection,
         )

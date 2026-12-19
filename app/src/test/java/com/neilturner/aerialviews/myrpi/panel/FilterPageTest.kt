@@ -105,11 +105,11 @@ internal class FilterPageReducerTest {
             sourcesOn = PanelSource.videos.toSet(),
         )
 
-    /** The Sources sheet with the Advanced filters button focused: Sources, down to the chips, right to the end. */
+    /** The Sources sheet with the Advanced filters button focused: Sources, then right past the three video cards. */
     private fun sheetOnButton(base: PanelState = everything()): PanelState {
-        val s = PanelReducer.reduce(base, PanelEvent.Open(0)).state.go(KEY_R, KEY_OK, KEY_D, KEY_D)
-        assertEquals(PanelLayout.ROW_SCENES, s.selection.row)
-        return s.go(*IntArray(PanelScene.entries.size) { KEY_R })
+        val s = PanelReducer.reduce(base, PanelEvent.Open(0)).state.go(KEY_R, KEY_OK)
+        assertEquals(PanelLayout.ROW_VIDEOS, s.selection.row)
+        return s.go(*IntArray(PanelSource.videos.size) { KEY_R })
     }
 
     private fun page(base: PanelState = everything()): PanelState = sheetOnButton(base).go(KEY_OK)
@@ -233,19 +233,27 @@ internal class FilterPageReducerTest {
     }
 
     @Test
-    fun `the chip row ends with the button, reached by Right from the last chip and left by Left`() {
-        val sheet = PanelReducer.reduce(everything(), PanelEvent.Open(0)).state.go(KEY_R, KEY_OK, KEY_D, KEY_D)
-        assertEquals(PanelLayout.rowSize(PanelPage.SOURCES, PanelLayout.ROW_SCENES, 1), PanelScene.entries.size + 1)
-        val last = sheet.go(*IntArray(PanelScene.entries.size - 1) { KEY_R })
-        assertEquals(PanelItem.Scene(PanelScene.entries.last()), last.selectedItem)
-        val button = last.go(KEY_R)
+    fun `the video row ends with the button, reached from Community, Up goes to the bar and Down to the last photo`() {
+        val photos = everything().copy(photoIds = listOf("bing", "nasa", "earth_view"))
+        val sheet = PanelReducer.reduce(photos, PanelEvent.Open(0)).state.go(KEY_R, KEY_OK)
+        assertEquals(PanelLayout.videoSources.size + 1, sheet.rowSize(PanelLayout.ROW_VIDEOS))
+        assertEquals(PanelLayout.scenes.size, sheet.rowSize(PanelLayout.ROW_SCENES))
+        val community = sheet.go(KEY_R, KEY_R)
+        assertEquals(PanelItem.Source(PanelSource.COMMUNITY), community.selectedItem)
+        val button = community.go(KEY_R)
         assertEquals(PanelItem.AdvancedFilters, button.selectedItem)
         assertEquals(button, button.go(KEY_R))
-        assertEquals(PanelItem.Scene(PanelScene.entries.last()), button.go(KEY_L).selectedItem)
+        assertEquals(PanelItem.Source(PanelSource.COMMUNITY), button.go(KEY_L).selectedItem)
+        val up = button.go(KEY_U)
+        assertEquals(PanelItem.Button(PanelButton.SOURCES), up.selectedItem)
+        val down = button.go(KEY_D)
+        assertEquals(PanelSelection(PanelLayout.ROW_PHOTOS, 2), down.selection)
+        // Up from the photos never lands on the button
+        assertEquals(PanelItem.Source(PanelSource.COMMUNITY), down.go(KEY_U).selectedItem)
     }
 
     @Test
-    fun `OK on the button opens the page, the sheet slides out and the page is Live with the Sources breadcrumb state`() {
+    fun `OK on the button opens the page, the sheet slides out and the page is Live`() {
         val sheet = sheetOnButton()
         assertEquals(PanelItem.AdvancedFilters, sheet.selectedItem)
         assertEquals(PanelSurface.BAR, sheet.surface)
@@ -262,7 +270,7 @@ internal class FilterPageReducerTest {
         val s = page().go(KEY_D, KEY_D)
         val back = s.press(KEY_BACK_CODE).state
         assertEquals(PanelPage.SOURCES, back.page)
-        assertEquals(PanelSelection(PanelLayout.ROW_SCENES, PanelLayout.COL_FILTERS), back.selection)
+        assertEquals(PanelSelection(PanelLayout.ROW_VIDEOS, PanelLayout.COL_FILTERS), back.selection)
         assertEquals(PanelItem.AdvancedFilters, back.selectedItem)
         // The row is remembered for the next visit
         assertEquals(2, back.go(KEY_OK).settingsRow)
